@@ -127,10 +127,10 @@ export function App() {
             role="pill"
             padding="11px 20px"
             style={{
-              border: toast.isError ? '1px solid rgba(185,28,28,0.4)' : '1px solid rgba(130,21,31,0.28)',
+              border: toast.isError ? '1px solid rgba(185,28,28,0.4)' : '1px solid rgba(43,124,233,0.28)',
             }}
           >
-            <span style={{ fontSize: 13.5, fontWeight: 600, color: toast.isError ? '#991b1b' : '#82151F' }}>
+            <span style={{ fontSize: 13.5, fontWeight: 600, color: toast.isError ? '#991b1b' : '#2B7CE9' }}>
               {toast.msg}
             </span>
           </LiquidGlassSurface>
@@ -140,7 +140,7 @@ export function App() {
       {booting ? (
         <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
           <LiquidGlassSurface role="pill" padding="16px 28px">
-            <span style={{ fontWeight: 600, color: '#82151F' }}>正在连接汉顿智能AI平台...</span>
+            <span style={{ fontWeight: 600, color: '#2B7CE9' }}>正在连接汉顿智能AI平台...</span>
           </LiquidGlassSurface>
         </div>
       ) : !user ? (
@@ -148,10 +148,10 @@ export function App() {
           <LiquidGlassSurface role="modal" padding="36px 34px" style={{ width: '100%', maxWidth: 430 }}>
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', marginBottom: 26 }}>
               <LeehantonLogoMark size={64} />
-              <div style={{ fontSize: 12, fontWeight: 800, letterSpacing: '0.24em', color: '#82151F', marginTop: 10 }}>
+              <div style={{ fontSize: 12, fontWeight: 800, letterSpacing: '0.24em', color: '#2B7CE9', marginTop: 10 }}>
                 LEEHANTON
               </div>
-              <h1 style={{ margin: '6px 0 4px', fontSize: 23, fontWeight: 800, color: '#1a1113' }}>汉顿智能AI平台</h1>
+              <h1 style={{ margin: '6px 0 4px', fontSize: 23, fontWeight: 800, color: '#0f1d33' }}>汉顿智能AI平台</h1>
               <div style={{ fontSize: 13, color: 'var(--ink-muted)' }}>Skill 中心 · MCP 中心 · 审核台 · 防泄露控制中心</div>
             </div>
 
@@ -183,7 +183,7 @@ export function App() {
               </button>
             </form>
 
-            <div style={{ marginTop: 22, paddingTop: 14, borderTop: '1px solid rgba(130,21,31,0.1)', fontSize: 11.5, color: 'var(--ink-muted)', textAlign: 'center' }}>
+            <div style={{ marginTop: 22, paddingTop: 14, borderTop: '1px solid rgba(43,124,233,0.1)', fontSize: 11.5, color: 'var(--ink-muted)', textAlign: 'center' }}>
               全链路零本地密钥 · Powered by DeepSeek Harness (MIT)
             </div>
           </LiquidGlassSurface>
@@ -224,8 +224,8 @@ export function App() {
                               borderRadius: 999,
                               fontSize: 11,
                               fontWeight: 800,
-                              background: activePage === 'review' ? '#fff' : '#82151F',
-                              color: activePage === 'review' ? '#82151F' : '#fff',
+                              background: activePage === 'review' ? '#fff' : '#2B7CE9',
+                              color: activePage === 'review' ? '#2B7CE9' : '#fff',
                             }}
                           >
                             {pendingReviewCount}
@@ -244,7 +244,7 @@ export function App() {
 
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, color: 'var(--ink-secondary)' }}>
-                    <UserCheck size={15} color="#82151F" />
+                    <UserCheck size={15} color="#2B7CE9" />
                     <strong>{user.displayName}</strong>
                     <span className="hanton-badge hanton-badge--official">{user.dept}</span>
                   </div>
@@ -270,9 +270,9 @@ export function App() {
           )}
 
           {showChangePwd && (
-            <div style={{ position: 'fixed', inset: 0, zIndex: 120, background: 'rgba(26,17,19,0.36)', backdropFilter: 'blur(8px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
+            <div style={{ position: 'fixed', inset: 0, zIndex: 120, background: 'rgba(15,29,51,0.36)', backdropFilter: 'blur(8px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
               <LiquidGlassSurface role="modal" padding="26px" style={{ width: '100%', maxWidth: 400 }}>
-                <h3 style={{ margin: '0 0 6px', color: '#82151F' }}>修改登录密码</h3>
+                <h3 style={{ margin: '0 0 6px', color: '#2B7CE9' }}>修改登录密码</h3>
                 {user.mustChangePassword && (
                   <p style={{ fontSize: 12.5, color: '#b45309', margin: '0 0 12px' }}>
                     首次登录请先修改管理员分配的初始密码。

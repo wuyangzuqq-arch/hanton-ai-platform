@@ -5,9 +5,9 @@
     <title>汉顿智能AI平台 · LEEHANTON</title>
     <style>
       :root {
-        --brand: #82151f;
-        --ink: #1a1113;
-        --muted: #6e5c60;
+        --brand: #2B7CE9;
+        --ink: #0f1d33;
+        --muted: #58708d;
         --lg-angle: 135deg;
         --lg-stop-a: 33%;
         --lg-stop-b: 66%;
@@ -23,10 +23,10 @@
         color: var(--ink);
         overflow: hidden;
         background:
-          radial-gradient(ellipse 68% 58% at 15% 15%, rgba(130, 21, 31, 0.24) 0%, transparent 64%),
-          radial-gradient(ellipse 56% 52% at 88% 20%, rgba(212, 146, 128, 0.28) 0%, transparent 62%),
-          radial-gradient(ellipse 56% 54% at 75% 88%, rgba(130, 21, 31, 0.16) 0%, transparent 65%),
-          linear-gradient(148deg, #faf5f4 0%, #f3e9e8 50%, #f8f2f0 100%);
+          radial-gradient(ellipse 68% 58% at 15% 15%, rgba(43, 124, 233, 0.24) 0%, transparent 64%),
+          radial-gradient(ellipse 56% 52% at 88% 20%, rgba(116, 194, 255, 0.28) 0%, transparent 62%),
+          radial-gradient(ellipse 56% 54% at 75% 88%, rgba(43, 124, 233, 0.16) 0%, transparent 65%),
+          linear-gradient(148deg, #f2f8ff 0%, #e4f1ff 50%, #eef6ff 100%);
       }
 
       /* Animated Crimson Silk Ribbons for optical refraction behind glass */
@@ -34,13 +34,13 @@
       .silk-a {
         position: absolute; width: 640px; height: 220px; top: -40px; left: 8%;
         border-radius: 999px; filter: blur(42px); opacity: 0.6;
-        background: linear-gradient(100deg, rgba(130, 21, 31, 0.42), rgba(226, 140, 128, 0.34), rgba(255, 224, 210, 0.2));
+        background: linear-gradient(100deg, rgba(43, 124, 233, 0.42), rgba(96, 178, 255, 0.34), rgba(202, 234, 255, 0.2));
         transform: rotate(-10deg);
       }
       .silk-b {
         position: absolute; width: 540px; height: 200px; bottom: 4%; right: 4%;
         border-radius: 999px; filter: blur(42px); opacity: 0.56;
-        background: linear-gradient(115deg, rgba(154, 34, 48, 0.32), rgba(196, 120, 134, 0.26), rgba(244, 198, 178, 0.28));
+        background: linear-gradient(115deg, rgba(56, 152, 255, 0.32), rgba(122, 192, 255, 0.26), rgba(206, 236, 255, 0.28));
         transform: rotate(12deg);
       }
 
@@ -65,7 +65,7 @@
       }
       .lg-rim-o {
         mix-blend-mode: overlay; opacity: 0.9;
-        background: linear-gradient(var(--lg-angle), rgba(130,21,31,0.06) 0%, rgba(255,255,255,0.55) var(--lg-stop-a), rgba(255,255,255,0.88) var(--lg-stop-b), rgba(130,21,31,0.08) 100%);
+        background: linear-gradient(var(--lg-angle), rgba(43,124,233,0.06) 0%, rgba(255,255,255,0.55) var(--lg-stop-a), rgba(255,255,255,0.88) var(--lg-stop-b), rgba(43,124,233,0.08) 100%);
       }
 
       /* Ultra-clean minimalist Liquid Glass Top Bar (48px) */
@@ -77,14 +77,14 @@
         justify-content: space-between;
         position: relative;
         z-index: 10;
-        border-bottom: 1px solid rgba(130, 21, 31, 0.10);
+        border-bottom: 1px solid rgba(43, 124, 233, 0.10);
       }
       .brand-row { display: flex; align-items: center; gap: 9px; }
       .brand-title { font-size: 14.5px; font-weight: 800; color: var(--brand); letter-spacing: 0.03em; }
       .brand-sub { font-size: 9.5px; font-weight: 700; letter-spacing: 0.16em; color: var(--muted); }
       .nav-pills { display: flex; align-items: center; gap: 8px; }
       .pill-btn {
-        border: 1px solid rgba(130, 21, 31, 0.15);
+        border: 1px solid rgba(43, 124, 233, 0.15);
         background: rgba(255, 255, 255, 0.68);
         color: var(--ink);
         padding: 5px 13px;
@@ -93,7 +93,7 @@
         font-weight: 600;
         cursor: pointer;
         transition: transform 0.16s ease, background 0.16s ease, box-shadow 0.18s ease;
-        box-shadow: 0 4px 12px -6px rgba(58, 14, 20, 0.16), inset 0 1px 1px rgba(255, 255, 255, 0.8);
+        box-shadow: 0 4px 12px -6px rgba(18, 56, 114, 0.16), inset 0 1px 1px rgba(255, 255, 255, 0.8);
       }
       .pill-btn:hover { background: rgba(255, 255, 255, 0.94); }
       .pill-btn:active { transform: scale(0.95); }
@@ -101,8 +101,8 @@
         font-size: 11px;
         color: var(--brand);
         font-weight: 600;
-        background: rgba(130, 21, 31, 0.07);
-        border: 1px solid rgba(130, 21, 31, 0.14);
+        background: rgba(43, 124, 233, 0.07);
+        border: 1px solid rgba(43, 124, 233, 0.14);
         padding: 3.5px 10px;
         border-radius: 999px;
       }
@@ -122,7 +122,7 @@
         max-width: 430px;
         border-radius: 26px;
         padding: 36px 34px;
-        box-shadow: 0 24px 60px -18px rgba(58, 14, 20, 0.28);
+        box-shadow: 0 24px 60px -18px rgba(18, 56, 114, 0.28);
       }
       .lg-card h1 { margin: 8px 0 4px; font-size: 22px; font-weight: 800; text-align: center; }
       .lg-card .sub { font-size: 12.5px; color: var(--muted); text-align: center; margin-bottom: 22px; }
@@ -132,31 +132,31 @@
         width: 100%;
         padding: 11px 14px;
         border-radius: 14px;
-        border: 1px solid rgba(130, 21, 31, 0.18);
+        border: 1px solid rgba(43, 124, 233, 0.18);
         background: rgba(255, 255, 255, 0.82);
         font-size: 14px;
         outline: none;
       }
-      .field input:focus { border-color: var(--brand); box-shadow: 0 0 0 3px rgba(130, 21, 31, 0.12); }
+      .field input:focus { border-color: var(--brand); box-shadow: 0 0 0 3px rgba(43, 124, 233, 0.12); }
       .primary-submit {
         width: 100%;
         margin-top: 6px;
         padding: 12px;
         border: none;
         border-radius: 999px;
-        background: linear-gradient(135deg, #981b27, #7a121c);
+        background: linear-gradient(135deg, #3B93F7, #1E64C8);
         color: #fff;
         font-size: 15px;
         font-weight: 700;
         cursor: pointer;
-        box-shadow: 0 10px 24px -6px rgba(130, 21, 31, 0.55), inset 0 1px 1px rgba(255, 255, 255, 0.35);
+        box-shadow: 0 10px 24px -6px rgba(43, 124, 233, 0.55), inset 0 1px 1px rgba(255, 255, 255, 0.35);
       }
       .primary-submit:disabled { opacity: 0.6; cursor: not-allowed; }
       #status-msg { margin-top: 12px; font-size: 12.5px; text-align: center; min-height: 18px; color: var(--brand); }
       .footer-note {
         margin-top: 18px;
         padding-top: 12px;
-        border-top: 1px solid rgba(130, 21, 31, 0.1);
+        border-top: 1px solid rgba(43, 124, 233, 0.1);
         font-size: 11px;
         color: var(--muted);
         text-align: center;
@@ -184,7 +184,7 @@
               <path d="M 22 2 C 44 10 61 24 75 45 L 62.5 45 C 50 28 36 16 20.5 10 Z" fill="black" />
             </mask>
           </defs>
-          <rect width="100" height="100" fill="#82151F" mask="url(#bar-m)" />
+          <rect width="100" height="100" fill="#2B7CE9" mask="url(#bar-m)" />
         </svg>
         <div>
           <div class="brand-title">汉顿智能AI平台</div>
@@ -194,8 +194,8 @@
 
       <div class="nav-pills">
         <span id="sync-summary" class="meta-badge">云端已自动同步</span>
-        <button id="btn-admin-portal" class="pill-btn" style="display:none; border-color:rgba(130,21,31,0.3); color:#82151F;">管理后台</button>
-        <button id="btn-update" class="pill-btn" style="display:none; border-color:#82151F; color:#82151F;">重启安装更新</button>
+        <button id="btn-admin-portal" class="pill-btn" style="display:none; border-color:rgba(43,124,233,0.3); color:#2B7CE9;">管理后台</button>
+        <button id="btn-update" class="pill-btn" style="display:none; border-color:#2B7CE9; color:#2B7CE9;">重启安装更新</button>
         <span id="user-label" style="font-size:12.5px; font-weight:600; margin:0 2px;"></span>
         <button id="btn-logout" class="pill-btn">退出</button>
       </div>
@@ -205,8 +205,8 @@
     <div id="workspace-overlay" style="display:none; position:relative; z-index:5; height:calc(100% - 48px); align-items:center; justify-content:center; padding:24px;">
       <div class="lg-card lg-box" style="max-width:480px; text-align:center;">
         <span class="lg-warp"></span><span class="lg-rim-s"></span><span class="lg-rim-o"></span>
-        <div style="font-size:16px; font-weight:800; color:#82151F; margin-bottom:10px;" id="ws-title">正在启动 AI 对话工作台...</div>
-        <div style="font-size:13px; color:#534246; line-height:1.6; white-space:pre-wrap; word-break:break-word;" id="ws-msg">正在连接本地 AI 引擎，请稍候...</div>
+        <div style="font-size:16px; font-weight:800; color:#2B7CE9; margin-bottom:10px;" id="ws-title">正在启动 AI 对话工作台...</div>
+        <div style="font-size:13px; color:#3b506b; line-height:1.6; white-space:pre-wrap; word-break:break-word;" id="ws-msg">正在连接本地 AI 引擎，请稍候...</div>
         <button id="btn-retry-ws" class="primary-submit" style="display:none; margin-top:16px;">重新启动 AI 工作台</button>
       </div>
     </div>
@@ -229,9 +229,9 @@
                 <path d="M 22 2 C 44 10 61 24 75 45 L 62.5 45 C 50 28 36 16 20.5 10 Z" fill="black" />
               </mask>
             </defs>
-            <rect width="100" height="100" fill="#82151F" mask="url(#login-m)" />
+            <rect width="100" height="100" fill="#2B7CE9" mask="url(#login-m)" />
           </svg>
-          <div style="font-size:11.5px; font-weight:800; letter-spacing:0.24em; color:#82151F; margin-top:8px;">LEEHANTON</div>
+          <div style="font-size:11.5px; font-weight:800; letter-spacing:0.24em; color:#2B7CE9; margin-top:8px;">LEEHANTON</div>
         </div>
         <h1>汉顿智能AI平台</h1>
         <div class="sub">输入员工账号密码登录，云端 Skill · MCP 自动安装与持续更新</div>
@@ -245,7 +245,7 @@
             <label>登录密码</label>
             <input id="inp-pass" type="password" required placeholder="请输入密码" autocomplete="current-password" />
           </div>
-          <details style="margin-bottom:10px; font-size:12px; color:#6e5c60;">
+          <details style="margin-bottom:10px; font-size:12px; color:#58708d;">
             <summary style="cursor:pointer;">云端服务地址设置</summary>
             <div class="field" style="margin-top:8px;">
               <input id="inp-hub" placeholder="http://89.117.19.78:18800" />

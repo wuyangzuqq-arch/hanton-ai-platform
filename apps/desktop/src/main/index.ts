@@ -236,7 +236,7 @@ async function startOrRestartWorkspace(session: LiveSession): Promise<string | n
           nodeIntegration: false,
         },
       });
-      workspaceView.setBackgroundColor('#f6efee');
+      workspaceView.setBackgroundColor('#eef6ff');
       mainWindow.contentView.addChildView(workspaceView);
 
       const injectBranding = () => {
@@ -388,7 +388,7 @@ function createWindow() {
     minWidth: 1024,
     minHeight: 680,
     title: '汉顿智能AI平台 · LEEHANTON',
-    backgroundColor: '#f7f1f0',
+    backgroundColor: '#eef6ff',
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),

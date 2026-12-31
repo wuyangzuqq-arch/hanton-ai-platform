@@ -341,11 +341,11 @@ export const LiquidGlassSurface: React.FC<LiquidGlassSurfaceProps> = ({
     0.58 + Math.abs(pointer.ox) * 0.006
   ).toFixed(3)}) ${stopB.toFixed(1)}%, rgba(255,255,255,0) 100%)`;
 
-  const rimBgOverlay = `linear-gradient(${angle.toFixed(1)}deg, rgba(130,21,31,0.06) 0%, rgba(255,255,255,${(
+  const rimBgOverlay = `linear-gradient(${angle.toFixed(1)}deg, rgba(43,124,233,0.06) 0%, rgba(255,255,255,${(
     0.45 + Math.abs(pointer.ox) * 0.005
   ).toFixed(3)}) ${stopA.toFixed(1)}%, rgba(255,255,255,${(
     0.78 + Math.abs(pointer.ox) * 0.006
-  ).toFixed(3)}) ${stopB.toFixed(1)}%, rgba(130,21,31,0.08) 100%)`;
+  ).toFixed(3)}) ${stopB.toFixed(1)}%, rgba(43,124,233,0.08) 100%)`;
 
   const transformVal =
     preset.elasticity > 0 && (pointer.tx !== 0 || pointer.sx !== 1)

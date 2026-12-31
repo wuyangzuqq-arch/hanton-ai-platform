@@ -435,7 +435,7 @@ export const MarketplaceView: React.FC<{
 
       {user.role === 'admin' && (
         <div style={{ fontSize: 12.5, color: 'var(--ink-secondary)', padding: '0 6px', display: 'flex', alignItems: 'center', gap: 8 }}>
-          <Radio size={15} color="#82151F" />
+          <Radio size={15} color="#2B7CE9" />
           <span>
             <strong>实时下发与自动安装已开启</strong>：在下方点击<strong>「选择下发」</strong>（支持全员下发或指定员工下发）或编辑更新内容后，员工 Windows 客户端将在 1~2 秒内收到云端下发信号，自动拉取安装并立即可用。
           </span>
@@ -463,7 +463,7 @@ export const MarketplaceView: React.FC<{
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 11, height: '100%' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                      <span className="hanton-badge hanton-badge--official" style={{ background: 'rgba(26,17,19,0.07)', color: '#1a1113', border: 'none' }}>
+                      <span className="hanton-badge hanton-badge--official" style={{ background: 'rgba(15,29,51,0.07)', color: '#0f1d33', border: 'none' }}>
                         {tm.icon} {tm.label}
                       </span>
                       {renderDispatchBadge(asset)}
@@ -508,7 +508,7 @@ export const MarketplaceView: React.FC<{
                     style={{
                       marginTop: 'auto',
                       paddingTop: 11,
-                      borderTop: '1px solid rgba(130,21,31,0.08)',
+                      borderTop: '1px solid rgba(43,124,233,0.08)',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'space-between',
@@ -586,7 +586,7 @@ export const MarketplaceView: React.FC<{
             position: 'fixed',
             inset: 0,
             zIndex: 110,
-            background: 'rgba(26, 17, 19, 0.34)',
+            background: 'rgba(15, 29, 51, 0.34)',
             backdropFilter: 'blur(8px)',
             display: 'flex',
             alignItems: 'center',
@@ -597,7 +597,7 @@ export const MarketplaceView: React.FC<{
           <LiquidGlassSurface role="modal" padding="26px" style={{ width: '100%', maxWidth: 640, maxHeight: '90vh', overflowY: 'auto' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
               <div>
-                <h3 style={{ margin: 0, fontSize: 19, color: '#82151F' }}>
+                <h3 style={{ margin: 0, fontSize: 19, color: '#2B7CE9' }}>
                   {section === 'skills' ? '上传 Skill 到 Skill 中心' : '上传 MCP 到 MCP 中心'}
                 </h3>
                 <div style={{ fontSize: 12.5, color: 'var(--ink-muted)', marginTop: 3 }}>
@@ -769,7 +769,7 @@ export const MarketplaceView: React.FC<{
             position: 'fixed',
             inset: 0,
             zIndex: 110,
-            background: 'rgba(26, 17, 19, 0.34)',
+            background: 'rgba(15, 29, 51, 0.34)',
             backdropFilter: 'blur(8px)',
             display: 'flex',
             alignItems: 'center',
@@ -780,7 +780,7 @@ export const MarketplaceView: React.FC<{
           <LiquidGlassSurface role="modal" padding="26px" style={{ width: '100%', maxWidth: 720, maxHeight: '90vh', overflowY: 'auto' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
               <div>
-                <h3 style={{ margin: 0, fontSize: 20, color: '#82151F' }}>{detailData.asset.name}</h3>
+                <h3 style={{ margin: 0, fontSize: 20, color: '#2B7CE9' }}>{detailData.asset.name}</h3>
                 <div style={{ fontSize: 12.5, color: 'var(--ink-muted)', marginTop: 4 }}>
                   <span className="hanton-code">{detailData.asset.slug}</span> · v{detailData.asset.latestVersion} · 作者：{detailData.asset.ownerName}
                 </div>
@@ -832,9 +832,9 @@ export const MarketplaceView: React.FC<{
                 <p style={{ fontSize: 14, color: 'var(--ink-secondary)', marginTop: 14 }}>{detailData.asset.description}</p>
 
                 {detailData.asset.type === 'mcp_remote' && (
-                  <div style={{ marginTop: 14, padding: 14, borderRadius: 16, background: 'rgba(130,21,31,0.05)', border: '1px solid rgba(130,21,31,0.12)' }}>
+                  <div style={{ marginTop: 14, padding: 14, borderRadius: 16, background: 'rgba(43,124,233,0.05)', border: '1px solid rgba(43,124,233,0.12)' }}>
                     <div style={{ fontWeight: 700, fontSize: 13.5, marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
-                      <KeyRound size={15} color="#82151F" /> 云端 MCP 网关凭证配置（加密保存，员工本机零明文）
+                      <KeyRound size={15} color="#2B7CE9" /> 云端 MCP 网关凭证配置（加密保存，员工本机零明文）
                     </div>
                     <div style={{ fontSize: 12, color: 'var(--ink-muted)', marginBottom: 10 }}>
                       网关地址：<span className="hanton-code">{window.location.origin}/mcp/{detailData.asset.slug}</span>
@@ -864,7 +864,7 @@ export const MarketplaceView: React.FC<{
                       margin: 0,
                       padding: 14,
                       borderRadius: 14,
-                      background: 'rgba(26, 17, 19, 0.06)',
+                      background: 'rgba(15, 29, 51, 0.06)',
                       fontSize: 12.5,
                       lineHeight: 1.55,
                       maxHeight: 280,
@@ -881,7 +881,7 @@ export const MarketplaceView: React.FC<{
                     style={{
                       marginTop: 18,
                       paddingTop: 14,
-                      borderTop: '1px solid rgba(130,21,31,0.12)',
+                      borderTop: '1px solid rgba(43,124,233,0.12)',
                       display: 'flex',
                       flexWrap: 'wrap',
                       gap: 8,

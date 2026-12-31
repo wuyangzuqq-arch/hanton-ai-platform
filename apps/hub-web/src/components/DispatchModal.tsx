@@ -65,7 +65,7 @@ export const DispatchModal: React.FC<{
         position: 'fixed',
         inset: 0,
         zIndex: 130,
-        background: 'rgba(26, 17, 19, 0.38)',
+        background: 'rgba(15, 29, 51, 0.38)',
         backdropFilter: 'blur(8px)',
         display: 'flex',
         alignItems: 'center',
@@ -76,7 +76,7 @@ export const DispatchModal: React.FC<{
       <LiquidGlassSurface role="modal" padding="26px" style={{ width: '100%', maxWidth: 560, maxHeight: '90vh', overflowY: 'auto' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10, marginBottom: 16 }}>
           <div>
-            <h3 style={{ margin: 0, fontSize: 18.5, color: '#82151F', display: 'flex', alignItems: 'center', gap: 8 }}>
+            <h3 style={{ margin: 0, fontSize: 18.5, color: '#2B7CE9', display: 'flex', alignItems: 'center', gap: 8 }}>
               <Send size={17} /> 选择下发范围 · {asset.name}
             </h3>
             <div style={{ fontSize: 12.5, color: 'var(--ink-muted)', marginTop: 4 }}>
@@ -106,12 +106,12 @@ export const DispatchModal: React.FC<{
                     padding: '12px 13px',
                     borderRadius: 16,
                     cursor: 'pointer',
-                    border: active ? '1.5px solid #82151F' : '1px solid rgba(130,21,31,0.16)',
-                    background: active ? 'rgba(130,21,31,0.10)' : 'rgba(255,255,255,0.68)',
+                    border: active ? '1.5px solid #2B7CE9' : '1px solid rgba(43,124,233,0.16)',
+                    background: active ? 'rgba(43,124,233,0.10)' : 'rgba(255,255,255,0.68)',
                     transition: 'all 0.16s ease',
                   }}
                 >
-                  <div style={{ fontSize: 13.5, fontWeight: 700, color: active ? '#82151F' : '#1a1113' }}>
+                  <div style={{ fontSize: 13.5, fontWeight: 700, color: active ? '#2B7CE9' : '#0f1d33' }}>
                     {opt.title}
                   </div>
                   <div style={{ fontSize: 11.5, color: 'var(--ink-muted)', marginTop: 3 }}>{opt.desc}</div>
@@ -121,7 +121,7 @@ export const DispatchModal: React.FC<{
           </div>
 
           {mode === 'selected' && (
-            <div style={{ padding: 14, borderRadius: 16, background: 'rgba(255,255,255,0.66)', border: '1px solid rgba(130,21,31,0.12)', display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div style={{ padding: 14, borderRadius: 16, background: 'rgba(255,255,255,0.66)', border: '1px solid rgba(43,124,233,0.12)', display: 'flex', flexDirection: 'column', gap: 10 }}>
               <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
                 <input
                   className="hanton-input"
@@ -169,8 +169,8 @@ export const DispatchModal: React.FC<{
                           padding: '9px 12px',
                           borderRadius: 12,
                           cursor: 'pointer',
-                          border: checked ? '1px solid #82151F' : '1px solid rgba(130,21,31,0.1)',
-                          background: checked ? 'rgba(130,21,31,0.08)' : 'rgba(255,255,255,0.85)',
+                          border: checked ? '1px solid #2B7CE9' : '1px solid rgba(43,124,233,0.1)',
+                          background: checked ? 'rgba(43,124,233,0.08)' : 'rgba(255,255,255,0.85)',
                           textAlign: 'left',
                         }}
                       >
@@ -183,7 +183,7 @@ export const DispatchModal: React.FC<{
                               display: 'inline-flex',
                               alignItems: 'center',
                               justifyContent: 'center',
-                              background: checked ? '#82151F' : 'rgba(26,17,19,0.08)',
+                              background: checked ? '#2B7CE9' : 'rgba(15,29,51,0.08)',
                               color: '#fff',
                               flexShrink: 0,
                             }}
@@ -191,7 +191,7 @@ export const DispatchModal: React.FC<{
                             {checked && <Check size={12} />}
                           </span>
                           <div>
-                            <div style={{ fontSize: 13, fontWeight: 700, color: '#1a1113' }}>
+                            <div style={{ fontSize: 13, fontWeight: 700, color: '#0f1d33' }}>
                               {u.displayName}{' '}
                               <span style={{ fontSize: 11.5, fontWeight: 500, color: 'var(--ink-muted)' }}>({u.username})</span>
                             </div>
@@ -210,7 +210,7 @@ export const DispatchModal: React.FC<{
                 </div>
               )}
 
-              <div style={{ fontSize: 12, color: selectedIds.length > 0 ? '#82151F' : '#b45309', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6 }}>
+              <div style={{ fontSize: 12, color: selectedIds.length > 0 ? '#2B7CE9' : '#b45309', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6 }}>
                 <Users size={13} />
                 {selectedIds.length > 0 ? `已选择 ${selectedIds.length} 名员工` : '请至少勾选 1 名员工'}
               </div>
@@ -221,7 +221,7 @@ export const DispatchModal: React.FC<{
             style={{
               padding: '10px 14px',
               borderRadius: 12,
-              background: 'rgba(130,21,31,0.06)',
+              background: 'rgba(43,124,233,0.06)',
               fontSize: 12,
               color: 'var(--ink-secondary)',
               display: 'flex',
@@ -229,7 +229,7 @@ export const DispatchModal: React.FC<{
               gap: 8,
             }}
           >
-            <Radio size={14} color="#82151F" />
+            <Radio size={14} color="#2B7CE9" />
             <span>
               {mode === 'all'
                 ? '在线员工电脑将在 1~2 秒内收到下发信号，自动拉取安装并立即可用；离线电脑上线后自动同步。'

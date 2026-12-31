@@ -78,9 +78,9 @@ const RelayModelPicker: React.FC<{
         : '对话模型';
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 7, padding: '10px 12px', borderRadius: 14, background: 'rgba(255,255,255,0.48)', border: '1px solid rgba(130,21,31,0.10)' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 7, padding: '10px 12px', borderRadius: 14, background: 'rgba(255,255,255,0.48)', border: '1px solid rgba(43,124,233,0.10)' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-        <label style={{ fontSize: 12, fontWeight: 700, color: '#82151F' }}>{title}</label>
+        <label style={{ fontSize: 12, fontWeight: 700, color: '#2B7CE9' }}>{title}</label>
         {showFetchBtn && (
           <button
             type="button"
@@ -116,7 +116,7 @@ const RelayModelPicker: React.FC<{
               : `员工登录时将自动从你的中转站拉取该 Key 有权限的${slotHint}。`}
         </div>
       ) : (
-        <div style={{ padding: 9, borderRadius: 12, background: 'rgba(255,255,255,0.76)', border: '1px solid rgba(130,21,31,0.12)', display: 'flex', flexDirection: 'column', gap: 7 }}>
+        <div style={{ padding: 9, borderRadius: 12, background: 'rgba(255,255,255,0.76)', border: '1px solid rgba(43,124,233,0.12)', display: 'flex', flexDirection: 'column', gap: 7 }}>
           <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
             <input
               className="hanton-input"
@@ -166,9 +166,9 @@ const RelayModelPicker: React.FC<{
                     key={m.id}
                     onClick={() => toggle(m.id)}
                     style={{
-                      border: active ? '1px solid #82151F' : '1px solid rgba(130,21,31,0.16)',
-                      background: active ? 'rgba(130,21,31,0.12)' : 'rgba(255,255,255,0.88)',
-                      color: active ? '#82151F' : '#1a1113',
+                      border: active ? '1px solid #2B7CE9' : '1px solid rgba(43,124,233,0.16)',
+                      background: active ? 'rgba(43,124,233,0.12)' : 'rgba(255,255,255,0.88)',
+                      color: active ? '#2B7CE9' : '#0f1d33',
                       borderRadius: 999,
                       padding: '3.5px 10px',
                       fontSize: 11.5,
@@ -547,7 +547,7 @@ export const AdminConsoleView: React.FC<{
           ].map((kpi) => (
             <LiquidGlassSurface key={kpi.label} role="card" padding="16px 20px">
               <div style={{ fontSize: 12, color: 'var(--ink-muted)', fontWeight: 600 }}>{kpi.label}</div>
-              <div style={{ fontSize: 28, fontWeight: 800, color: '#82151F', marginTop: 4 }}>{kpi.val}</div>
+              <div style={{ fontSize: 28, fontWeight: 800, color: '#2B7CE9', marginTop: 4 }}>{kpi.val}</div>
               <div style={{ fontSize: 12, color: 'var(--ink-secondary)', marginTop: 4 }}>{kpi.sub}</div>
             </LiquidGlassSurface>
           ))}
@@ -577,8 +577,8 @@ export const AdminConsoleView: React.FC<{
                     borderRadius: 999,
                     fontSize: 11,
                     fontWeight: 800,
-                    background: tab === t.id ? '#fff' : '#82151F',
-                    color: tab === t.id ? '#82151F' : '#fff',
+                    background: tab === t.id ? '#fff' : '#2B7CE9',
+                    color: tab === t.id ? '#2B7CE9' : '#fff',
                   }}
                 >
                   {t.badge}
@@ -750,7 +750,7 @@ export const AdminConsoleView: React.FC<{
       {tab === 'releases' && (
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.5fr', gap: 18 }}>
           <LiquidGlassSurface role="card" padding="20px">
-            <h4 style={{ margin: '0 0 12px', color: '#82151F' }}>发布新的 DSH Windows 内核包</h4>
+            <h4 style={{ margin: '0 0 12px', color: '#2B7CE9' }}>发布新的 DSH Windows 内核包</h4>
             <form onSubmit={handleUploadRelease} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
                 <div>
@@ -789,7 +789,7 @@ export const AdminConsoleView: React.FC<{
           </LiquidGlassSurface>
 
           <LiquidGlassSurface role="card" padding="20px">
-            <h4 style={{ margin: '0 0 12px', color: '#82151F' }}>历史内核版本与一键回滚</h4>
+            <h4 style={{ margin: '0 0 12px', color: '#2B7CE9' }}>历史内核版本与一键回滚</h4>
             {releases.length === 0 ? (
               <div style={{ color: 'var(--ink-muted)', fontSize: 13 }}>
                 尚未上传云端内核包（GitHub Actions 打包产出 `runtime-win32-x64.tar.gz` 后即可在此登记灰度发布）。
@@ -882,10 +882,10 @@ export const AdminConsoleView: React.FC<{
 
       {/* Create User Modal */}
       {showNewUser && (
-        <div style={{ position: 'fixed', inset: 0, zIndex: 100, background: 'rgba(26,17,19,0.34)', backdropFilter: 'blur(8px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
+        <div style={{ position: 'fixed', inset: 0, zIndex: 100, background: 'rgba(15,29,51,0.34)', backdropFilter: 'blur(8px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
           <LiquidGlassSurface role="modal" padding="24px" style={{ width: '100%', maxWidth: 560, maxHeight: '90vh', overflowY: 'auto' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
-              <h3 style={{ margin: 0, color: '#82151F' }}>新建员工账号 & 绑定中转站唯一 Key</h3>
+              <h3 style={{ margin: 0, color: '#2B7CE9' }}>新建员工账号 & 绑定中转站唯一 Key</h3>
               <button className="hanton-btn hanton-btn--glass" style={{ padding: 8 }} onClick={() => setShowNewUser(false)}>
                 <X size={16} />
               </button>
@@ -927,8 +927,8 @@ export const AdminConsoleView: React.FC<{
                   </select>
                 </div>
               </div>
-              <div style={{ padding: 12, borderRadius: 14, background: 'rgba(130,21,31,0.05)', border: '1px solid rgba(130,21,31,0.12)', display: 'flex', flexDirection: 'column', gap: 10 }}>
-                <div style={{ fontWeight: 700, fontSize: 13, color: '#82151F' }}>防泄露中转站绑定（加密存于服务端，不下发员工电脑）</div>
+              <div style={{ padding: 12, borderRadius: 14, background: 'rgba(43,124,233,0.05)', border: '1px solid rgba(43,124,233,0.12)', display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <div style={{ fontWeight: 700, fontSize: 13, color: '#2B7CE9' }}>防泄露中转站绑定（加密存于服务端，不下发员工电脑）</div>
                 <div>
                   <label style={{ fontSize: 12, fontWeight: 600 }}>中转站 API Base URL</label>
                   <input className="hanton-input" value={nuRelayUrl} onChange={(e) => setNuRelayUrl(e.target.value)} placeholder="https://你的中转站/v1" />
@@ -1002,10 +1002,10 @@ export const AdminConsoleView: React.FC<{
 
       {/* Edit Relay Modal */}
       {editRelayTarget && (
-        <div style={{ position: 'fixed', inset: 0, zIndex: 100, background: 'rgba(26,17,19,0.34)', backdropFilter: 'blur(8px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
+        <div style={{ position: 'fixed', inset: 0, zIndex: 100, background: 'rgba(15,29,51,0.34)', backdropFilter: 'blur(8px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
           <LiquidGlassSurface role="modal" padding="24px" style={{ width: '100%', maxWidth: 580, maxHeight: '90vh', overflowY: 'auto' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
-              <h3 style={{ margin: 0, color: '#82151F' }}>配置「{editRelayTarget.user.displayName}」的中转站绑定</h3>
+              <h3 style={{ margin: 0, color: '#2B7CE9' }}>配置「{editRelayTarget.user.displayName}」的中转站绑定</h3>
               <button className="hanton-btn hanton-btn--glass" style={{ padding: 8 }} onClick={() => setEditRelayTarget(null)}>
                 <X size={16} />
               </button>
@@ -1084,11 +1084,11 @@ export const AdminConsoleView: React.FC<{
       )}
       {/* Admin Asset Content Review Modal */}
       {previewAsset && (
-        <div style={{ position: 'fixed', inset: 0, zIndex: 110, background: 'rgba(26,17,19,0.36)', backdropFilter: 'blur(8px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
+        <div style={{ position: 'fixed', inset: 0, zIndex: 110, background: 'rgba(15,29,51,0.36)', backdropFilter: 'blur(8px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
           <LiquidGlassSurface role="modal" padding="24px" style={{ width: '100%', maxWidth: 680, maxHeight: '88vh', overflowY: 'auto' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12 }}>
               <div>
-                <h3 style={{ margin: 0, color: '#82151F' }}>审查：{previewAsset.asset.name}</h3>
+                <h3 style={{ margin: 0, color: '#2B7CE9' }}>审查：{previewAsset.asset.name}</h3>
                 <div style={{ fontSize: 12, color: 'var(--ink-muted)', marginTop: 3 }}>
                   <span className="hanton-code">{previewAsset.asset.slug}</span> · 上传人：{previewAsset.asset.ownerName} · v{previewAsset.asset.latestVersion}
                 </div>
@@ -1103,7 +1103,7 @@ export const AdminConsoleView: React.FC<{
                 margin: '10px 0 16px',
                 padding: 14,
                 borderRadius: 14,
-                background: 'rgba(26,17,19,0.06)',
+                background: 'rgba(15,29,51,0.06)',
                 fontSize: 12.5,
                 lineHeight: 1.55,
                 maxHeight: 320,
@@ -1126,7 +1126,7 @@ export const AdminConsoleView: React.FC<{
                 </button>
                 <button
                   className="hanton-btn hanton-btn--glass"
-                  style={{ borderColor: '#82151F', color: '#82151F' }}
+                  style={{ borderColor: '#2B7CE9', color: '#2B7CE9' }}
                   onClick={async () => {
                     await handleAdminReviewAsset(previewAsset.asset, 'approve_official');
                     setPreviewAsset(null);

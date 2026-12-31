@@ -144,7 +144,7 @@ export const ReviewCenterView: React.FC<{
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 14 }}>
         <LiquidGlassSurface role="card" padding="16px 20px">
           <div style={{ fontSize: 12, color: 'var(--ink-muted)', fontWeight: 600 }}>待审核申请</div>
-          <div style={{ fontSize: 28, fontWeight: 800, color: pendingItems.length > 0 ? '#b45309' : '#82151F', marginTop: 4 }}>
+          <div style={{ fontSize: 28, fontWeight: 800, color: pendingItems.length > 0 ? '#b45309' : '#2B7CE9', marginTop: 4 }}>
             {pendingItems.length}
           </div>
           <div style={{ fontSize: 12, color: 'var(--ink-secondary)', marginTop: 3 }}>员工提交的新 Skill / MCP</div>
@@ -156,7 +156,7 @@ export const ReviewCenterView: React.FC<{
         </LiquidGlassSurface>
         <LiquidGlassSurface role="card" padding="16px 20px">
           <div style={{ fontSize: 12, color: 'var(--ink-muted)', fontWeight: 600 }}>已驳回记录</div>
-          <div style={{ fontSize: 28, fontWeight: 800, color: '#6b5357', marginTop: 4 }}>{rejectedItems.length}</div>
+          <div style={{ fontSize: 28, fontWeight: 800, color: '#556c88', marginTop: 4 }}>{rejectedItems.length}</div>
           <div style={{ fontSize: 12, color: 'var(--ink-secondary)', marginTop: 3 }}>可通知员工修改后重新提交</div>
         </LiquidGlassSurface>
       </div>
@@ -194,7 +194,7 @@ export const ReviewCenterView: React.FC<{
       ) : visible.length === 0 ? (
         <LiquidGlassSurface role="card" padding="48px">
           <div style={{ textAlign: 'center', color: 'var(--ink-muted)', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8 }}>
-            <ClipboardCheck size={28} color="#82151F" />
+            <ClipboardCheck size={28} color="#2B7CE9" />
             <div style={{ fontWeight: 700, color: 'var(--ink-primary)' }}>
               {filter === 'pending' ? '当前没有待审核的 Skill / MCP 上传' : '该分类下暂无记录'}
             </div>
@@ -211,7 +211,7 @@ export const ReviewCenterView: React.FC<{
                 <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 14 }}>
                   <div style={{ flex: 1, minWidth: 260 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
-                      <span className="hanton-badge hanton-badge--official" style={{ background: 'rgba(26,17,19,0.07)', color: '#1a1113', border: 'none' }}>
+                      <span className="hanton-badge hanton-badge--official" style={{ background: 'rgba(15,29,51,0.07)', color: '#0f1d33', border: 'none' }}>
                         {tm.icon} {tm.label}
                       </span>
                       <strong style={{ fontSize: 16, color: 'var(--ink-primary)' }}>{a.name}</strong>
@@ -253,7 +253,7 @@ export const ReviewCenterView: React.FC<{
                     </button>
                     <button
                       className="hanton-btn hanton-btn--glass"
-                      style={{ padding: '7px 12px', fontSize: 12.5, borderColor: 'rgba(130,21,31,0.32)', color: '#82151F' }}
+                      style={{ padding: '7px 12px', fontSize: 12.5, borderColor: 'rgba(43,124,233,0.32)', color: '#2B7CE9' }}
                       onClick={() => setDispatchApproveTarget(a)}
                     >
                       <Send size={13} /> 通过并选择下发
@@ -290,7 +290,7 @@ export const ReviewCenterView: React.FC<{
             position: 'fixed',
             inset: 0,
             zIndex: 120,
-            background: 'rgba(26, 17, 19, 0.36)',
+            background: 'rgba(15, 29, 51, 0.36)',
             backdropFilter: 'blur(8px)',
             display: 'flex',
             alignItems: 'center',
@@ -301,7 +301,7 @@ export const ReviewCenterView: React.FC<{
           <LiquidGlassSurface role="modal" padding="26px" style={{ width: '100%', maxWidth: 720, maxHeight: '90vh', overflowY: 'auto' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
               <div>
-                <h3 style={{ margin: 0, color: '#82151F' }}>源码与安全审查 · {previewData.asset.name}</h3>
+                <h3 style={{ margin: 0, color: '#2B7CE9' }}>源码与安全审查 · {previewData.asset.name}</h3>
                 <div style={{ fontSize: 12.5, color: 'var(--ink-muted)', marginTop: 4 }}>
                   <span className="hanton-code">{previewData.asset.slug}</span> · v{previewData.asset.latestVersion} · 上传者：{previewData.asset.ownerName}
                 </div>
@@ -316,7 +316,7 @@ export const ReviewCenterView: React.FC<{
                 marginTop: 14,
                 padding: 14,
                 borderRadius: 14,
-                background: 'rgba(26,17,19,0.06)',
+                background: 'rgba(15,29,51,0.06)',
                 fontSize: 12.5,
                 lineHeight: 1.55,
                 maxHeight: 360,

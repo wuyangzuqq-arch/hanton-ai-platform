@@ -2,7 +2,7 @@ import React from 'react';
 
 export const LeehantonLogoMark: React.FC<{ size?: number; color?: string }> = ({
   size = 38,
-  color = '#82151F',
+  color = '#2B7CE9',
 }) => {
   const maskId = React.useId();
   return (
@@ -31,7 +31,7 @@ export const HantonBrandLockup: React.FC<{ compact?: boolean }> = ({ compact = f
           fontSize: compact ? 15 : 18,
           fontWeight: 800,
           letterSpacing: '0.04em',
-          color: '#82151F',
+          color: '#2B7CE9',
         }}
       >
         汉顿智能AI平台
@@ -41,7 +41,7 @@ export const HantonBrandLockup: React.FC<{ compact?: boolean }> = ({ compact = f
           fontSize: 10.5,
           fontWeight: 700,
           letterSpacing: '0.18em',
-          color: '#7f6d71',
+          color: '#67809e',
           marginTop: 2,
         }}
       >
