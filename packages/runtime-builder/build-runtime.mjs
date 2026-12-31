@@ -82,13 +82,16 @@ function pruneDevBloat(dir) {
   const inSkills = normDir.includes('/skills');
   const isPkgRoot = entries.some((e) => !e.isDirectory() && e.name === 'package.json');
   const isPrebuildParent = normDir.endsWith('/prebuilds') || normDir.endsWith('/native/bin');
+  // DSH plugin manager renders each @deepseek-ai bundle's docs/DETAIL*.md, preview*.svg and README*.md as the
+  // plugin detail page, so keep them (only the core @deepseek-ai/dsh/docs is unreferenced at runtime).
+  const isDshBundle = /\/@deepseek-ai\/[^/]+$/.test(normDir) && !normDir.endsWith('/@deepseek-ai/dsh');
 
   for (const entry of entries) {
     const full = path.join(dir, entry.name);
     const lower = entry.name.toLowerCase();
     if (entry.isDirectory()) {
       if (
-        (!inSkills && isPkgRoot && PKG_ROOT_DEV_DIRS.has(lower)) ||
+        (!inSkills && isPkgRoot && PKG_ROOT_DEV_DIRS.has(lower) && !(isDshBundle && lower === 'docs')) ||
         (isWinTarget && isPrebuildParent && NON_WIN_PREBUILD_DIRS.has(lower))
       ) {
         fs.rmSync(full, { recursive: true, force: true });
@@ -117,7 +120,7 @@ function pruneDevBloat(dir) {
         lower === '.eslintrc.json' ||
         lower === '.prettierrc' ||
         lower === '.editorconfig' ||
-        (!inSkills && isPkgRoot && /^(readme|changelog|history|contributing|authors|security)(\..+)?\.md$/i.test(entry.name))
+        (!inSkills && isPkgRoot && !normDir.includes('/@deepseek-ai/') && /^(readme|changelog|history|contributing|authors|security)(\..+)?\.md$/i.test(entry.name))
       ) {
         fs.rmSync(full, { force: true });
         prunedCount++;
@@ -143,6 +146,24 @@ try {
 } finally {
   fs.rmSync(smokeHome, { recursive: true, force: true });
 }
+
+// Gate 2: every plugin detail document declared in @deepseek-ai/*/locale/*.json ("detail": "docs/DETAIL.md") must survive pruning
+const dshScopeDir = path.join(stageDir, 'node_modules', '@deepseek-ai');
+const missingDetails = [];
+for (const pkg of fs.readdirSync(dshScopeDir)) {
+  const localeDir = path.join(dshScopeDir, pkg, 'locale');
+  if (!fs.existsSync(localeDir)) continue;
+  for (const lf of fs.readdirSync(localeDir).filter((f) => f.endsWith('.json'))) {
+    const text = fs.readFileSync(path.join(localeDir, lf), 'utf8');
+    for (const m of text.matchAll(/"detail"\s*:\s*"([^"]+)"/g)) {
+      if (!fs.existsSync(path.join(dshScopeDir, pkg, m[1]))) missingDetails.push(`@deepseek-ai/${pkg}/${m[1]}`);
+    }
+  }
+}
+if (missingDetails.length > 0) {
+  throw new Error(`[runtime-builder] Pruning removed ${missingDetails.length} plugin detail docs: ${missingDetails.slice(0, 5).join(', ')}`);
+}
+console.log('[runtime-builder] Plugin detail documents verification PASSED!');
 
 // Copy pre-built Hanton plugins alongside official DSH installation
 const pluginsDir = path.join(stageDir, 'hanton-plugins');
