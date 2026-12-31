@@ -10,6 +10,7 @@ contextBridge.exposeInMainWorld('hantonDesktop', {
   retryWorkspace: () => ipcRenderer.invoke('workspace:retry'),
   syncNow: () => ipcRenderer.invoke('hub:sync-now'),
   approveAsset: (slug: string) => ipcRenderer.invoke('hub:approve-asset', slug),
+  openAdminPortal: () => ipcRenderer.invoke('shell:open-admin'),
   installShellUpdate: () => ipcRenderer.invoke('updater:install'),
   onStatusEvent: (cb: (event: { kind: string; payload: unknown }) => void) => {
     const handler = (_e: Electron.IpcRendererEvent, data: { kind: string; payload: unknown }) => cb(data);

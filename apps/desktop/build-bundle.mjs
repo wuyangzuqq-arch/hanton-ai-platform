@@ -6,7 +6,7 @@ import { build } from 'esbuild';
  * symlink or ESM-interop issues.
  */
 await build({
-  entryPoints: ['src/main/index.ts', 'src/main/preload.ts'],
+  entryPoints: ['src/main/index.ts', 'src/main/preload.ts', 'src/main/workspace-preload.ts'],
   outdir: 'dist/main',
   bundle: true,
   platform: 'node',

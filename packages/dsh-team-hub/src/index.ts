@@ -95,29 +95,43 @@ function loadSyncState(cacheMetaPath: string): SyncStateDisk {
 }
 
 /**
+ * Sanitizes any slug to strictly match DSH's SKILL_NAME regex: /^[a-z0-9]+(?:-[a-z0-9]+)*$/
+ */
+function toValidDshSkillName(slug: string): string {
+  const clean = slug
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  return clean || 'hanton-skill';
+}
+
+/**
  * Ensures SKILL.md always has valid YAML frontmatter (`name` + `description`)
- * so @deepseek-ai/dsh-skill-filesystem immediately discovers and mounts it.
+ * strictly matching DSH's SKILL_NAME rule so @deepseek-ai/dsh-skill-filesystem always discovers it.
  */
 function ensureSkillFrontmatter(markdown: string, slug: string, name: string, description: string): string {
+  const safeName = toValidDshSkillName(slug);
+  const safeDesc = (description || name || slug).replace(/[\r\n]+/g, ' ').replace(/"/g, '\\"');
   const trimmed = markdown.trimStart();
   if (trimmed.startsWith('---')) {
     const endIdx = trimmed.indexOf('\n---', 3);
     if (endIdx !== -1) {
-      const fm = trimmed.slice(3, endIdx);
-      const hasName = /^\s*name\s*:/m.test(fm);
-      const hasDesc = /^\s*description\s*:/m.test(fm);
-      if (hasName && hasDesc) return markdown;
-      const safeName = slug.replace(/[^a-z0-9-_]/gi, '-').toLowerCase();
-      const safeDesc = (description || name || slug).replace(/[\r\n]+/g, ' ').replace(/"/g, '\\"');
-      const patchedFm =
-        `${fm.trimEnd()}\n` +
-        (!hasName ? `name: ${safeName}\n` : '') +
-        (!hasDesc ? `description: "${safeDesc}"\n` : '');
-      return `---\n${patchedFm}---${trimmed.slice(endIdx + 4)}`;
+      let fm = trimmed.slice(3, endIdx);
+      const nameMatch = fm.match(/^\s*name\s*:\s*(.+)$/m);
+      if (!nameMatch) {
+        fm = `${fm.trimEnd()}\nname: ${safeName}\n`;
+      } else {
+        const curName = nameMatch[1].trim().replace(/^["']|["']$/g, '');
+        if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(curName)) {
+          fm = fm.replace(/^\s*name\s*:\s*.+$/m, `name: ${safeName}`);
+        }
+      }
+      if (!/^\s*description\s*:/m.test(fm)) {
+        fm = `${fm.trimEnd()}\ndescription: "${safeDesc}"\n`;
+      }
+      return `---\n${fm.trim()}\n---${trimmed.slice(endIdx + 4)}`;
     }
   }
-  const safeName = slug.replace(/[^a-z0-9-_]/gi, '-').toLowerCase();
-  const safeDesc = (description || name || slug).replace(/[\r\n]+/g, ' ').replace(/"/g, '\\"');
   return `---\nname: ${safeName}\ndescription: "${safeDesc}"\n---\n\n${markdown}`;
 }
 
@@ -360,9 +374,20 @@ export async function syncHantonHub(opts: SyncOptions): Promise<SyncReport> {
 
   // Build home-level $DSH_HOME/cordis.patch.yml:
   // 1) Mount Zero-Secret Hanton Cloud LLM provider via @deepseek-ai/dsh-llm-pi-ai/provider
-  // 2) Patch native `mcp-manager` (@deepseek-ai/dsh-mcp-manager) with all active Remote & Local MCP servers
-  // 3) Pre-select user's first allowed cloud model on `agent-default-model` (eliminates "请选择模型")
-  // 4) Disable upstream `llm-deepseek-account`
+  // 2) Mount global `hanton-skills-provider` (@deepseek-ai/dsh-skill-filesystem) so EVERY cloud Skill
+  //    AND locally installed Skill (~/.hanton-ai/skills, ~/.dsh/skills, ~/.agents/skills, ~/.claude/skills)
+  //    is immediately discoverable in `/` even on brand-new cold sessions with live Chokidar watching!
+  // 3) Patch native `mcp-manager` (@deepseek-ai/dsh-mcp-manager) with all active Remote & Local MCP servers
+  // 4) Pre-select user's first allowed cloud model on `agent-default-model` (eliminates "请选择模型")
+  // 5) Disable upstream `llm-deepseek-account`
+  const userHome = os.homedir();
+  const customSkillDirs = [...new Set([
+    skillsRoot,
+    path.join(userHome, '.dsh', 'skills'),
+    path.join(userHome, '.agents', 'skills'),
+    path.join(userHome, '.claude', 'skills'),
+  ])];
+
   const patchInserts: Array<Record<string, unknown>> = [
     {
       id: 'hanton-cloud-provider',
@@ -378,6 +403,16 @@ export async function syncHantonHub(opts: SyncOptions): Promise<SyncReport> {
           id: m.id,
           name: m.displayName || m.id,
         })),
+      },
+    },
+    {
+      id: 'hanton-skills-provider',
+      name: '@deepseek-ai/dsh-skill-filesystem',
+      config: {
+        providerName: 'hanton-skills',
+        includeDefaultRoots: false,
+        customSkillDirs,
+        watch: true,
       },
     },
   ];

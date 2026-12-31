@@ -5,19 +5,9 @@ export const HANTON_BRAND_CRIMSON = '#82151F';
 export const HANTON_LOGO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" fill="none"><defs><mask id="hanton-dsh-m"><rect width="100" height="100" fill="black"/><circle cx="50" cy="50" r="48" fill="white"/><rect x="20.5" y="0" width="9.5" height="100" fill="black"/><rect x="70" y="0" width="9.5" height="100" fill="black"/><path d="M 20.5 43.5 L 79.5 43.5 L 79.5 64 C 72 55 62 51.5 50 51.5 C 38 51.5 28 55 20.5 64 Z" fill="black"/><path d="M 22 2 C 44 10 61 24 75 45 L 62.5 45 C 50 28 36 16 20.5 10 Z" fill="black"/></mask></defs><rect width="100" height="100" fill="#82151F" mask="url(#hanton-dsh-m)"/></svg>`;
 
 /**
- * Full Apple WWDC Liquid Glass optical material theme strictly implementing
- * https://github.com/rdev/liquid-glass-react + LEEHANTON brand overhaul,
- * injected non-invasively into the local DSH workbench kernel UI.
- *
- * Key architecture matched against compiled @deepseek-ai/dsh@0.4.0-rc.2:
- * 1. Overrides --dsw-* tokens directly on `html body` and `html body[data-ds-dark-theme]`
- *    (higher specificity than DSH's `body` declaration in design-platform.css)
- * 2. Mounts structured crimson-pearl architectural silk light-field behind transparent DSH roots
- * 3. Pools procedural roundedRectSDF SVG feDisplacementMap + 3-channel RGB chromatic aberration filters
- * 4. Hydrates real DSH surfaces (_sidebarCol, [data-composer-card], [data-rightbar-col], [data-message-bubble],
- *    [data-menu-popup], [role="dialog"], _newSession pills) with isolated 5-layer Liquid Glass planes
- *    + 60fps pointer-reactive dual screen/overlay specular bevel rims + anisotropic pill elasticity
- * 5. Complete DeepSeek -> LEEHANTON visual brand replacement (zero whale / DeepSeek logos anywhere)
+ * Full Apple WWDC Liquid Glass optical material theme (https://github.com/rdev/liquid-glass-react)
+ * + LEEHANTON brand overhaul + native Liquid Glass 「插件中心」 (Skill 库 / MCP 库 / 本地 Skill 上传弹窗)
+ * + Chinese `/` trigger labels & IME `/` support.
  */
 export const BRANDING_OVERLAY_CSS = `
 :root {
@@ -67,8 +57,8 @@ html body:not([data-ds-dark-theme]) {
   --dsw-specific-sidebar-nav-item-active-accent: rgba(130, 21, 31, 0.16) !important;
   --dsw-specific-bubble: rgba(255, 255, 255, 0.66) !important;
   --dsw-specific-bubble-highlight: rgba(130, 21, 31, 0.15) !important;
-  --dsw-menu-surface-fill: rgba(255, 255, 255, 0.72) !important;
-  --dsw-specific-menu: rgba(255, 255, 255, 0.72) !important;
+  --dsw-menu-surface-fill: rgba(255, 255, 255, 0.78) !important;
+  --dsw-specific-menu: rgba(255, 255, 255, 0.78) !important;
   --dsw-specific-selector: rgba(255, 255, 255, 0.64) !important;
   --dsw-alias-markdown-code-block: rgba(255, 255, 255, 0.62) !important;
   --dsw-alias-markdown-code-block-banner: rgba(130, 21, 31, 0.05) !important;
@@ -79,7 +69,7 @@ html body:not([data-ds-dark-theme]) {
   background-color: transparent !important;
 }
 
-/* Dark Mode Liquid Glass (Obsidian-Crimson refraction when user toggles Dark Mode) */
+/* Dark Mode Liquid Glass */
 html body[data-ds-dark-theme] {
   --dsw-alias-bg-base: transparent !important;
   --dsw-specific-sidebar-fill: transparent !important;
@@ -93,16 +83,14 @@ html body[data-ds-dark-theme] {
   --dsw-alias-button-info-hover: #c12837 !important;
   --dsw-alias-state-business-primary: #eb6a76 !important;
   --dsw-alias-state-business-tertiary: rgba(224, 82, 96, 0.18) !important;
-  --dsw-specific-menu: rgba(36, 26, 30, 0.78) !important;
+  --dsw-specific-menu: rgba(36, 26, 30, 0.84) !important;
   --dsw-specific-bubble: rgba(255, 255, 255, 0.08) !important;
   background-color: transparent !important;
 }
 
-html, body {
-  background: transparent !important;
-}
+html, body { background: transparent !important; }
 
-/* Structured architectural silk optical stage behind #root so glass edges visibly refract light */
+/* Structured architectural silk optical stage behind #root */
 #hanton-lg-optical-stage {
   position: fixed;
   inset: 0;
@@ -126,36 +114,23 @@ body[data-ds-dark-theme] #hanton-lg-optical-stage {
 }
 
 #hanton-lg-optical-stage .hanton-ribbon-a {
-  position: absolute;
-  width: 680px;
-  height: 240px;
-  top: -38px;
-  left: 6%;
-  border-radius: 999px;
-  filter: blur(42px);
-  opacity: 0.62;
+  position: absolute; width: 680px; height: 240px; top: -38px; left: 6%;
+  border-radius: 999px; filter: blur(42px); opacity: 0.62;
   background: linear-gradient(100deg, rgba(130, 21, 31, 0.42), rgba(226, 140, 128, 0.34), rgba(255, 224, 210, 0.20));
   transform: rotate(-10deg);
   animation: hantonSilkA 24s ease-in-out infinite alternate;
 }
 
 #hanton-lg-optical-stage .hanton-ribbon-b {
-  position: absolute;
-  width: 560px;
-  height: 220px;
-  bottom: 2%;
-  right: 4%;
-  border-radius: 999px;
-  filter: blur(42px);
-  opacity: 0.58;
+  position: absolute; width: 560px; height: 220px; bottom: 2%; right: 4%;
+  border-radius: 999px; filter: blur(42px); opacity: 0.58;
   background: linear-gradient(115deg, rgba(154, 34, 48, 0.32), rgba(196, 120, 134, 0.26), rgba(244, 198, 178, 0.28));
   transform: rotate(12deg);
   animation: hantonSilkB 28s ease-in-out infinite alternate;
 }
 
 #hanton-lg-optical-stage .hanton-silk-grid {
-  position: absolute;
-  inset: 0;
+  position: absolute; inset: 0;
   background-image:
     linear-gradient(rgba(130, 21, 31, 0.042) 1px, transparent 1px),
     linear-gradient(90deg, rgba(130, 21, 31, 0.042) 1px, transparent 1px);
@@ -167,13 +142,11 @@ body[data-ds-dark-theme] #hanton-lg-optical-stage {
   from { transform: rotate(-10deg) translate3d(0, 0, 0); }
   to { transform: rotate(-6deg) translate3d(40px, 24px, 0); }
 }
-
 @keyframes hantonSilkB {
   from { transform: rotate(12deg) translate3d(0, 0, 0); }
   to { transform: rotate(8deg) translate3d(-36px, -22px, 0); }
 }
 
-/* Keep layout scaffolding transparent so optical stage flows cleanly beneath glass panels */
 #root,
 [class*="_frame"],
 [class*="_centerCol"],
@@ -190,12 +163,7 @@ body[data-ds-dark-theme] #hanton-lg-optical-stage {
 }
 
 [data-hanton-lg] > .hanton-lg-warp {
-  position: absolute;
-  inset: 0;
-  z-index: -3;
-  border-radius: inherit;
-  pointer-events: none;
-  overflow: hidden;
+  position: absolute; inset: 0; z-index: -3; border-radius: inherit; pointer-events: none; overflow: hidden;
   background: var(--hanton-lg-tint, rgba(255, 255, 255, 0.54));
   backdrop-filter: blur(var(--hanton-lg-blur, 22px)) saturate(170%);
   -webkit-backdrop-filter: blur(var(--hanton-lg-blur, 22px)) saturate(170%);
@@ -207,42 +175,25 @@ body[data-ds-dark-theme] [data-hanton-lg] > .hanton-lg-warp {
 }
 
 [data-hanton-lg] > .hanton-lg-veil {
-  position: absolute;
-  inset: 0;
-  z-index: -2;
-  border-radius: inherit;
-  pointer-events: none;
+  position: absolute; inset: 0; z-index: -2; border-radius: inherit; pointer-events: none;
   background: linear-gradient(165deg, rgba(255, 255, 255, 0.48) 0%, rgba(255, 250, 250, 0.14) 56%, rgba(130, 21, 31, 0.03) 100%);
   mix-blend-mode: overlay;
 }
 
 [data-hanton-lg] > .hanton-lg-sheen {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  border-radius: inherit;
-  pointer-events: none;
-  opacity: 0;
+  position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none; opacity: 0;
   transition: opacity 0.2s ease;
   background: radial-gradient(circle at 50% 0%, rgba(255, 255, 255, 0.65) 0%, rgba(255, 255, 255, 0) 64%);
   mix-blend-mode: overlay;
 }
 
-[data-hanton-lg]:hover > .hanton-lg-sheen {
-  opacity: 0.65;
-}
+[data-hanton-lg]:hover > .hanton-lg-sheen { opacity: 0.65; }
 
 [data-hanton-lg] > .hanton-lg-rim-screen,
 [data-hanton-lg] > .hanton-lg-rim-overlay {
-  position: absolute;
-  inset: 0;
-  z-index: 20;
-  border-radius: inherit;
-  pointer-events: none;
-  padding: 1.5px;
+  position: absolute; inset: 0; z-index: 20; border-radius: inherit; pointer-events: none; padding: 1.5px;
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask-composite: exclude;
+  -webkit-mask-composite: xor; mask-composite: exclude;
   box-shadow:
     0 0 0 0.5px rgba(255, 255, 255, 0.76) inset,
     0 1px 2px rgba(255, 255, 255, 0.58) inset,
@@ -250,30 +201,16 @@ body[data-ds-dark-theme] [data-hanton-lg] > .hanton-lg-warp {
 }
 
 [data-hanton-lg] > .hanton-lg-rim-screen {
-  mix-blend-mode: screen;
-  opacity: 0.44;
-  background: linear-gradient(
-    var(--lg-angle),
-    rgba(255, 255, 255, 0) 0%,
-    rgba(255, 255, 255, var(--lg-glow-a)) var(--lg-stop-a),
-    rgba(255, 255, 255, var(--lg-glow-b)) var(--lg-stop-b),
-    rgba(255, 255, 255, 0) 100%
-  );
+  mix-blend-mode: screen; opacity: 0.44;
+  background: linear-gradient(var(--lg-angle), rgba(255,255,255,0) 0%, rgba(255,255,255,var(--lg-glow-a)) var(--lg-stop-a), rgba(255,255,255,var(--lg-glow-b)) var(--lg-stop-b), rgba(255,255,255,0) 100%);
 }
 
 [data-hanton-lg] > .hanton-lg-rim-overlay {
-  mix-blend-mode: overlay;
-  opacity: 0.9;
-  background: linear-gradient(
-    var(--lg-angle),
-    rgba(130, 21, 31, 0.06) 0%,
-    rgba(255, 255, 255, 0.58) var(--lg-stop-a),
-    rgba(255, 255, 255, 0.88) var(--lg-stop-b),
-    rgba(130, 21, 31, 0.08) 100%
-  );
+  mix-blend-mode: overlay; opacity: 0.9;
+  background: linear-gradient(var(--lg-angle), rgba(130,21,31,0.06) 0%, rgba(255,255,255,0.58) var(--lg-stop-a), rgba(255,255,255,0.88) var(--lg-stop-b), rgba(130,21,31,0.08) 100%);
 }
 
-/* Floating Liquid Glass Sidebar Rail (real compiled class: *_sidebarCol) */
+/* Floating Liquid Glass Sidebar Rail */
 [class*="_sidebarCol"] {
   background: transparent !important;
   border-right: none !important;
@@ -288,9 +225,7 @@ body[data-ds-dark-theme] [data-hanton-lg] > .hanton-lg-warp {
   border-radius: 22px !important;
   background: transparent !important;
   border: none !important;
-  box-shadow:
-    0 18px 44px -16px rgba(58, 14, 20, 0.18),
-    0 2px 10px -2px rgba(58, 14, 20, 0.08) !important;
+  box-shadow: 0 18px 44px -16px rgba(58, 14, 20, 0.18), 0 2px 10px -2px rgba(58, 14, 20, 0.08) !important;
 }
 
 /* Hero Liquid Glass Chat Composer Capsule */
@@ -301,19 +236,14 @@ body[data-ds-dark-theme] [data-hanton-lg] > .hanton-lg-warp {
   border-radius: 26px !important;
   background: transparent !important;
   border: 1px solid rgba(255, 255, 255, 0.52) !important;
-  box-shadow:
-    0 22px 54px -16px rgba(58, 14, 20, 0.22),
-    0 4px 14px -4px rgba(130, 21, 31, 0.10) !important;
+  box-shadow: 0 22px 54px -16px rgba(58, 14, 20, 0.22), 0 4px 14px -4px rgba(130, 21, 31, 0.10) !important;
   transition: box-shadow 0.22s ease, transform 0.2s cubic-bezier(0.22, 1, 0.36, 1) !important;
 }
 
 [data-composer-card]:focus-within {
-  box-shadow:
-    0 24px 60px -16px rgba(130, 21, 31, 0.28),
-    0 0 0 2px rgba(130, 21, 31, 0.24) !important;
+  box-shadow: 0 24px 60px -16px rgba(130, 21, 31, 0.28), 0 0 0 2px rgba(130, 21, 31, 0.24) !important;
 }
 
-/* Chat Message Bubbles as crisp Liquid Glass pills */
 [data-message-bubble] {
   --hanton-lg-tint: rgba(255, 255, 255, 0.66);
   --hanton-lg-blur: 18px;
@@ -322,22 +252,31 @@ body[data-ds-dark-theme] [data-hanton-lg] > .hanton-lg-warp {
   box-shadow: 0 10px 28px -12px rgba(58, 14, 20, 0.16) !important;
 }
 
-/* Popovers, Model Picker Menus, Context Menus, Dialogs */
+/* Clean Single-Layer Liquid Glass Popovers & Slash Menu */
+[data-trigger-menu],
 [data-menu-popup],
-[data-menu-material],
 [role="dialog"],
-[role="menu"],
-[role="listbox"] {
+[role="menu"] {
   border-radius: 20px !important;
   backdrop-filter: blur(28px) saturate(180%) !important;
   -webkit-backdrop-filter: blur(28px) saturate(180%) !important;
-  border: 1px solid rgba(255, 255, 255, 0.65) !important;
-  box-shadow:
-    0 24px 56px -16px rgba(58, 14, 20, 0.28),
-    inset 0 1px 1px rgba(255, 255, 255, 0.72) !important;
+  border: 1px solid rgba(255, 255, 255, 0.68) !important;
+  box-shadow: 0 24px 56px -16px rgba(58, 14, 20, 0.28), inset 0 1px 1px rgba(255, 255, 255, 0.72) !important;
 }
 
-/* Tactile Liquid Glass Pills (New Session button, Composer primary send button) */
+.hanton-slash-zh {
+  font-weight: 700;
+  color: #1a1113;
+}
+body[data-ds-dark-theme] .hanton-slash-zh { color: #f6eaea; }
+.hanton-slash-slug {
+  margin-left: 6px;
+  font-size: 11px;
+  font-weight: 500;
+  color: #8b767b;
+}
+
+/* Tactile Liquid Glass Pills */
 [class*="_newSession"] {
   border-radius: 999px !important;
   background: rgba(255, 255, 255, 0.72) !important;
@@ -345,113 +284,219 @@ body[data-ds-dark-theme] [data-hanton-lg] > .hanton-lg-warp {
   box-shadow: 0 6px 18px -6px rgba(58, 14, 20, 0.16), inset 0 1px 1px rgba(255, 255, 255, 0.88) !important;
   transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.18s ease, background 0.18s ease !important;
 }
-
 [class*="_newSession"]:hover {
   background: rgba(255, 255, 255, 0.94) !important;
   border-color: rgba(130, 21, 31, 0.30) !important;
-  box-shadow: 0 10px 24px -8px rgba(130, 21, 31, 0.24), inset 0 1px 1px rgba(255, 255, 255, 0.95) !important;
 }
+[class*="_newSession"]:active { transform: scale(0.955) !important; }
 
-[class*="_newSession"]:active {
-  transform: scale(0.955) !important;
-}
-
-/* Active sidebar rows & hover pills */
 [class*="_panelRow"],
 [class*="_panelEntry"] {
   border-radius: 12px !important;
   transition: background-color 0.16s ease, transform 0.16s ease !important;
 }
 
-/* Hide ALL native DeepSeek whale SVGs, wordmarks, and home PixelWhale canvas immediately */
+/* Hide native DeepSeek whale SVGs, wordmarks, and API key sections */
 svg[viewBox="0 0 23.16 17.04"],
 svg[viewBox="0 0 182 24"],
 svg[viewBox="26 0 156 24"],
 [data-home-whale],
-[data-home-whale] canvas {
-  display: none !important;
-}
-
-/* Hide raw provider API-key buttons to enforce Zero-Secret-On-Client */
+[data-home-whale] canvas,
 [data-testid="add-provider-button"],
 [data-section="api-keys"],
 a[href*="api-keys"] {
   display: none !important;
 }
 
-/* LEEHANTON injected brand components */
-.hanton-injected-mark {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  line-height: 0;
-}
-
+.hanton-injected-mark { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; line-height: 0; }
 .hanton-injected-wordmark {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
+  display: inline-flex; align-items: center; gap: 6px;
   font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', 'Microsoft YaHei UI', sans-serif;
-  line-height: 1;
-  user-select: none;
+  line-height: 1; user-select: none;
 }
-
-.hanton-injected-wordmark__brand {
-  font-size: 15px;
-  font-weight: 800;
-  letter-spacing: 0.06em;
-  color: #82151F;
-}
-
-body[data-ds-dark-theme] .hanton-injected-wordmark__brand {
-  color: #f4d8dc;
-}
-
+.hanton-injected-wordmark__brand { font-size: 15px; font-weight: 800; letter-spacing: 0.06em; color: #82151F; }
+body[data-ds-dark-theme] .hanton-injected-wordmark__brand { color: #f4d8dc; }
 .hanton-injected-wordmark__tag {
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  padding: 2.5px 7px;
-  border-radius: 999px;
-  background: linear-gradient(135deg, #981b27, #7a121c);
-  color: #FFFFFF;
+  font-size: 10px; font-weight: 800; letter-spacing: 0.08em; padding: 2.5px 7px; border-radius: 999px;
+  background: linear-gradient(135deg, #981b27, #7a121c); color: #fff;
   box-shadow: 0 3px 10px -3px rgba(130, 21, 31, 0.5), inset 0 1px 1px rgba(255, 255, 255, 0.35);
 }
-
 .hanton-enterprise-badge {
-  background: rgba(130, 21, 31, 0.12) !important;
-  color: #82151F !important;
+  background: rgba(130, 21, 31, 0.12) !important; color: #82151F !important;
   border: 1px solid rgba(130, 21, 31, 0.24) !important;
-  backdrop-filter: blur(12px) saturate(160%) !important;
-  font-weight: 700 !important;
-  border-radius: 999px !important;
+  backdrop-filter: blur(12px) saturate(160%) !important; font-weight: 700 !important; border-radius: 999px !important;
+}
+
+/* ==== Native Liquid Glass 「插件中心」 Panel ==== */
+[class*="_centerCol"] { position: relative !important; }
+#hanton-plugin-center {
+  position: absolute;
+  inset: 10px 10px 10px 10px;
+  z-index: 60;
+  border-radius: 22px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', 'Microsoft YaHei UI', sans-serif;
+  color: #1a1113;
+  box-shadow: 0 22px 54px -16px rgba(58, 14, 20, 0.22);
+}
+#hanton-plugin-center .hpc-scroll {
+  position: relative;
+  z-index: 2;
+  flex: 1;
+  overflow-y: auto;
+  padding: 24px 28px 36px;
+}
+.hpc-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+.hpc-title { margin: 0; font-size: 22px; font-weight: 800; color: #82151F; }
+.hpc-sub { font-size: 12.5px; color: #6b565b; margin-top: 3px; }
+.hpc-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.hpc-btn {
+  display: inline-flex; align-items: center; gap: 6px;
+  border: 1px solid rgba(130, 21, 31, 0.16);
+  background: rgba(255, 255, 255, 0.74);
+  color: #1a1113;
+  padding: 7px 14px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+  box-shadow: 0 4px 14px -6px rgba(58, 14, 20, 0.15), inset 0 1px 1px rgba(255, 255, 255, 0.85);
+}
+.hpc-btn:hover { background: rgba(255, 255, 255, 0.96); }
+.hpc-btn:active { transform: scale(0.96); }
+.hpc-btn--primary {
+  background: linear-gradient(135deg, #981b27, #7a121c);
+  color: #fff;
+  border-color: transparent;
+  box-shadow: 0 8px 20px -6px rgba(130, 21, 31, 0.52), inset 0 1px 1px rgba(255, 255, 255, 0.35);
+}
+.hpc-btn--primary:hover { background: linear-gradient(135deg, #ad202e, #881520); }
+
+.hpc-guide {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+  padding: 16px 18px;
+  border-radius: 18px;
+  background: rgba(130, 21, 31, 0.055);
+  border: 1px solid rgba(130, 21, 31, 0.14);
+  margin-bottom: 18px;
+}
+.hpc-guide-item h4 { margin: 0 0 4px; font-size: 13px; font-weight: 800; color: #82151F; }
+.hpc-guide-item p { margin: 0; font-size: 12px; line-height: 1.55; color: #4d3b3f; }
+
+.hpc-tabs { display: flex; gap: 8px; margin-bottom: 18px; flex-wrap: wrap; }
+.hpc-sec-title { font-size: 14px; font-weight: 800; color: #82151F; margin: 16px 0 10px; display: flex; align-items: center; gap: 8px; }
+.hpc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
+.hpc-card {
+  position: relative;
+  border-radius: 18px;
+  padding: 16px 18px;
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  box-shadow: 0 12px 30px -14px rgba(58, 14, 20, 0.18), inset 0 1px 1px rgba(255, 255, 255, 0.85);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.hpc-card-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.hpc-card-name { font-size: 15px; font-weight: 800; color: #1a1113; }
+.hpc-card-desc { font-size: 12.5px; line-height: 1.55; color: #534246; margin: 0; min-height: 36px; }
+.hpc-badge {
+  display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px;
+  font-size: 11px; font-weight: 700; white-space: nowrap;
+}
+.hpc-badge--cloud { background: rgba(130, 21, 31, 0.11); color: #82151F; }
+.hpc-badge--local { background: rgba(15, 118, 110, 0.12); color: #0f766e; }
+.hpc-badge--warn { background: rgba(217, 119, 6, 0.14); color: #b45309; }
+.hpc-badge--ok { background: rgba(22, 163, 74, 0.13); color: #15803d; }
+.hpc-code {
+  font-family: Consolas, Menlo, monospace; font-size: 11.5px;
+  background: rgba(26, 17, 19, 0.06); padding: 2px 7px; border-radius: 6px; color: #4d3b3f;
+}
+.hpc-usage {
+  font-size: 11.5px; color: #6e595e; background: rgba(130, 21, 31, 0.045);
+  padding: 6px 10px; border-radius: 10px; line-height: 1.45;
+}
+.hpc-card-foot { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-top: auto; padding-top: 8px; border-top: 1px solid rgba(130, 21, 31, 0.08); }
+
+/* Liquid Glass Upload Modal */
+#hanton-upload-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  background: rgba(26, 17, 19, 0.34);
+  backdrop-filter: blur(10px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+.hpc-modal {
+  width: 100%;
+  max-width: 520px;
+  border-radius: 24px;
+  padding: 24px 26px;
+  background: rgba(255, 252, 252, 0.90);
+  backdrop-filter: blur(28px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  box-shadow: 0 28px 64px -18px rgba(58, 14, 20, 0.34);
+  color: #1a1113;
+}
+.hpc-modal h3 { margin: 0 0 4px; font-size: 18px; font-weight: 800; color: #82151F; }
+.hpc-modal .hpc-m-sub { font-size: 12px; color: #6b565b; margin-bottom: 16px; }
+.hpc-field { margin-bottom: 12px; }
+.hpc-field label { display: block; font-size: 12px; font-weight: 700; margin-bottom: 5px; color: #2b1d20; }
+.hpc-input, .hpc-textarea, .hpc-select {
+  width: 100%; padding: 9px 12px; border-radius: 12px;
+  border: 1px solid rgba(130, 21, 31, 0.2); background: rgba(255, 255, 255, 0.88);
+  font-size: 13px; color: #1a1113; outline: none; font-family: inherit;
+}
+.hpc-input:focus, .hpc-textarea:focus, .hpc-select:focus {
+  border-color: #82151F; box-shadow: 0 0 0 3px rgba(130, 21, 31, 0.12);
+}
+.hpc-toast {
+  position: fixed;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 300;
+  padding: 10px 20px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #981b27, #7a121c);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  box-shadow: 0 12px 28px -8px rgba(130, 21, 31, 0.55);
 }
 
 @media (prefers-reduced-transparency: reduce) {
   [data-hanton-lg] > .hanton-lg-warp {
-    backdrop-filter: none !important;
-    filter: none !important;
-    background: rgba(255, 255, 255, 0.94) !important;
+    backdrop-filter: none !important; filter: none !important; background: rgba(255, 255, 255, 0.94) !important;
   }
 }
-
 @media (prefers-reduced-motion: reduce) {
-  #hanton-lg-optical-stage .hanton-ribbon-a,
-  #hanton-lg-optical-stage .hanton-ribbon-b {
-    animation: none !important;
-  }
+  #hanton-lg-optical-stage .hanton-ribbon-a, #hanton-lg-optical-stage .hanton-ribbon-b { animation: none !important; }
 }
 `;
 
 /**
- * React-safe DOM injector mounted inside the Electron WebContentsView (dom-ready + did-finish-load):
- * 1. Generates procedural roundedRectSDF displacement map (ported directly from rdev/liquid-glass-react)
- * 2. Mounts pooled 3-channel RGB feDisplacementMap SVG filters (#hanton-dsh-lg-rail / card / pill)
- * 3. Mounts structured LEEHANTON crimson-pearl silk optical stage behind #root
- * 4. Hydrates DSH Sidebar, Composer Card, Rightbar & Chat Bubbles with 5-layer Liquid Glass planes
- *    + 60fps pointer specular bevel rotation + anisotropic cursor elasticity on primary pills
- * 5. Replaces all DeepSeek whale icons, wordmarks, and hero headline with LEEHANTON branding
+ * React-safe DOM injector mounted inside the Electron WebContentsView:
+ * 1. rdev/liquid-glass-react 5-layer optical engine + 60fps pointer specular bevel rims
+ * 2. Complete LEEHANTON rebrand
+ * 3. Chinese IME '/' support + Chinese skill labels in '/' slash trigger menu
+ * 4. Replaces DSH's developer "插件" panel with our native Liquid Glass 「插件中心」
+ *    (Skill 库 + MCP 库 + Usage Guide + Local Skill Scanner + Upload Modal with Title & Description)
  */
 export const BRANDING_OVERLAY_JS = `
 (function() {
@@ -459,10 +504,48 @@ export const BRANDING_OVERLAY_JS = `
   window.__hantonBrandingInstalled = true;
   document.title = '${HANTON_BRAND_TITLE} · ${HANTON_BRAND_SUBTITLE}';
 
+  window.__hantonSkillLabels = window.__hantonSkillLabels || {
+    'dsh-doc': '系统使用指南',
+    'office-docx': 'Word 文档处理',
+    'office-xlsx': 'Excel 表格处理',
+    'office-pptx': 'PPT 演示文稿',
+    'office-pdf': 'PDF 文档处理',
+    'docx': 'Word 文档处理',
+    'xlsx': 'Excel 表格处理',
+    'pptx': 'PPT 演示文稿',
+    'pdf': 'PDF 文档处理',
+    'skill-creator': '技能创建助手',
+    'hanton-workplace-guide': '汉顿团队工作流规范',
+    'hanton-env-check-cli-guide': '汉顿终端自检 CLI 规范'
+  };
+
+  if (window.hantonBridge && window.hantonBridge.onSkillLabelsUpdated) {
+    window.hantonBridge.onSkillLabelsUpdated(function(labels) {
+      window.__hantonSkillLabels = Object.assign({}, window.__hantonSkillLabels, labels || {});
+      applySlashChineseLabels();
+    });
+  }
+
+  function escHtml(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+
+  function showToast(msg, isErr) {
+    const old = document.getElementById('hanton-pc-toast');
+    if (old) old.remove();
+    const div = document.createElement('div');
+    div.id = 'hanton-pc-toast';
+    div.className = 'hpc-toast';
+    if (isErr) div.style.background = '#991b1b';
+    div.textContent = msg;
+    document.body.appendChild(div);
+    setTimeout(function() { div.remove(); }, 3400);
+  }
+
   function mountOpticalInfrastructure() {
     if (!document.body) return;
-
-    // 1. Structured crimson-pearl architectural silk backdrop behind #root
     if (!document.getElementById('hanton-lg-optical-stage')) {
       const stage = document.createElement('div');
       stage.id = 'hanton-lg-optical-stage';
@@ -470,22 +553,18 @@ export const BRANDING_OVERLAY_JS = `
       stage.innerHTML = '<div class="hanton-ribbon-a"></div><div class="hanton-ribbon-b"></div><div class="hanton-silk-grid"></div>';
       document.body.prepend(stage);
     }
-
-    // 2. Procedural roundedRectSDF displacement map generator (rdev/liquid-glass-react)
     if (!document.getElementById('hanton-dsh-lg-pool')) {
       const w = 160, h = 96;
       const canvas = document.createElement('canvas');
-      canvas.width = w;
-      canvas.height = h;
+      canvas.width = w; canvas.height = h;
       const ctx = canvas.getContext('2d');
       if (ctx) {
-        const smoothStep = (a, b, t) => {
+        const smoothStep = function(a, b, t) {
           const c = Math.max(0, Math.min(1, (t - a) / (b - a)));
           return c * c * (3 - 2 * c);
         };
-        const roundedRectSDF = (x, y, rw, rh, r) => {
-          const qx = Math.abs(x) - rw + r;
-          const qy = Math.abs(y) - rh + r;
+        const roundedRectSDF = function(x, y, rw, rh, r) {
+          const qx = Math.abs(x) - rw + r, qy = Math.abs(y) - rh + r;
           return Math.min(Math.max(qx, qy), 0) + Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) - r;
         };
         const raw = new Float32Array(w * h * 2);
@@ -493,36 +572,27 @@ export const BRANDING_OVERLAY_JS = `
         for (let y = 0; y < h; y++) {
           for (let x = 0; x < w; x++) {
             const ix = x / w - 0.5, iy = y / h - 0.5;
-            const d = roundedRectSDF(ix, iy, 0.3, 0.2, 0.6);
-            const disp = smoothStep(0.8, 0, d - 0.15);
-            const sc = smoothStep(0, 1, disp);
-            const dx = (ix * sc + 0.5) * w - x;
-            const dy = (iy * sc + 0.5) * h - y;
+            const sc = smoothStep(0, 1, smoothStep(0.8, 0, roundedRectSDF(ix, iy, 0.3, 0.2, 0.6) - 0.15));
+            const dx = (ix * sc + 0.5) * w - x, dy = (iy * sc + 0.5) * h - y;
             maxScale = Math.max(maxScale, Math.abs(dx), Math.abs(dy));
-            raw[ptr++] = dx;
-            raw[ptr++] = dy;
+            raw[ptr++] = dx; raw[ptr++] = dy;
           }
         }
-        const img = ctx.createImageData(w, h);
-        const data = img.data;
+        const img = ctx.createImageData(w, h), data = img.data;
         let idx = 0;
         for (let y = 0; y < h; y++) {
           for (let x = 0; x < w; x++) {
             const dx = raw[idx++], dy = raw[idx++];
             const ef = Math.min(1, Math.min(x, y, w - x - 1, h - y - 1) / 2);
-            const r = (dx * ef) / maxScale + 0.5;
-            const g = (dy * ef) / maxScale + 0.5;
             const p = (y * w + x) * 4;
-            data[p] = Math.max(0, Math.min(255, r * 255));
-            data[p + 1] = Math.max(0, Math.min(255, g * 255));
-            data[p + 2] = Math.max(0, Math.min(255, g * 255));
+            data[p] = Math.max(0, Math.min(255, ((dx * ef) / maxScale + 0.5) * 255));
+            data[p + 1] = data[p + 2] = Math.max(0, Math.min(255, ((dy * ef) / maxScale + 0.5) * 255));
             data[p + 3] = 255;
           }
         }
         ctx.putImageData(img, 0, 0);
         const mapHref = canvas.toDataURL('image/png');
-
-        const buildFilter = (id, scale, ab) => {
+        const buildFilter = function(id, scale, ab) {
           const rS = scale.toFixed(2);
           const gS = (scale * (1 - ab * 0.05)).toFixed(2);
           const bS = (scale * (1 - ab * 0.1)).toFixed(2);
@@ -539,16 +609,13 @@ export const BRANDING_OVERLAY_JS = `
             + '<feColorMatrix in="GD" type="matrix" values="0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 1 0" result="GC"/>'
             + '<feDisplacementMap in="SourceGraphic" in2="DM" scale="' + bS + '" xChannelSelector="R" yChannelSelector="B" result="BD"/>'
             + '<feColorMatrix in="BD" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 1 0" result="BC"/>'
-            + '<feBlend in="GC" in2="BC" mode="screen" result="GB"/>'
-            + '<feBlend in="RC" in2="GB" mode="screen" result="RGB"/>'
+            + '<feBlend in="GC" in2="BC" mode="screen" result="GB"/><feBlend in="RC" in2="GB" mode="screen" result="RGB"/>'
             + '<feGaussianBlur in="RGB" stdDeviation="' + std + '" result="AB"/>'
             + '<feComposite in="AB" in2="EM" operator="in" result="EA"/>'
             + '<feComponentTransfer in="EM" result="IM"><feFuncA type="table" tableValues="1 0"/></feComponentTransfer>'
             + '<feComposite in="C0" in2="IM" operator="in" result="CC"/>'
-            + '<feComposite in="EA" in2="CC" operator="over"/>'
-            + '</filter>';
+            + '<feComposite in="EA" in2="CC" operator="over"/></filter>';
         };
-
         const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
         svg.id = 'hanton-dsh-lg-pool';
         svg.setAttribute('aria-hidden', 'true');
@@ -563,84 +630,475 @@ export const BRANDING_OVERLAY_JS = `
     }
   }
 
-  // 3. Hydrate key DSH surfaces with 5-layer Liquid Glass optical planes
   function hydrateGlass(el, role) {
     if (!el || el.dataset.hantonLg === role) return;
     el.dataset.hantonLg = role;
     if (!el.querySelector(':scope > .hanton-lg-warp')) {
-      const warp = document.createElement('span');
-      warp.className = 'hanton-lg-warp';
-      warp.setAttribute('aria-hidden', 'true');
-      const veil = document.createElement('span');
-      veil.className = 'hanton-lg-veil';
-      veil.setAttribute('aria-hidden', 'true');
-      const sheen = document.createElement('span');
-      sheen.className = 'hanton-lg-sheen';
-      sheen.setAttribute('aria-hidden', 'true');
-      const rim1 = document.createElement('span');
-      rim1.className = 'hanton-lg-rim-screen';
-      rim1.setAttribute('aria-hidden', 'true');
-      const rim2 = document.createElement('span');
-      rim2.className = 'hanton-lg-rim-overlay';
-      rim2.setAttribute('aria-hidden', 'true');
-      el.prepend(sheen);
-      el.prepend(veil);
-      el.prepend(warp);
-      el.append(rim1);
-      el.append(rim2);
+      const warp = document.createElement('span'); warp.className = 'hanton-lg-warp'; warp.setAttribute('aria-hidden', 'true');
+      const veil = document.createElement('span'); veil.className = 'hanton-lg-veil'; veil.setAttribute('aria-hidden', 'true');
+      const sheen = document.createElement('span'); sheen.className = 'hanton-lg-sheen'; sheen.setAttribute('aria-hidden', 'true');
+      const rim1 = document.createElement('span'); rim1.className = 'hanton-lg-rim-screen'; rim1.setAttribute('aria-hidden', 'true');
+      const rim2 = document.createElement('span'); rim2.className = 'hanton-lg-rim-overlay'; rim2.setAttribute('aria-hidden', 'true');
+      el.prepend(sheen); el.prepend(veil); el.prepend(warp);
+      el.append(rim1); el.append(rim2);
     }
   }
 
-  // 4. 60fps pointer tracker driving dual specular bevel rims + anisotropic pill elasticity
+  // 60fps pointer tracker for dual specular bevel rims & subtle pill elasticity
   let rafId = null;
   if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    window.addEventListener('mousemove', (e) => {
+    window.addEventListener('mousemove', function(e) {
       if (rafId !== null) return;
-      rafId = requestAnimationFrame(() => {
+      rafId = requestAnimationFrame(function() {
         rafId = null;
-        const w = Math.max(window.innerWidth, 1);
-        const h = Math.max(window.innerHeight, 1);
-        const ox = ((e.clientX - w / 2) / w) * 100;
-        const oy = ((e.clientY - h / 2) / h) * 100;
+        const w = Math.max(window.innerWidth, 1), h = Math.max(window.innerHeight, 1);
+        const ox = ((e.clientX - w / 2) / w) * 100, oy = ((e.clientY - h / 2) / h) * 100;
         const root = document.documentElement.style;
         root.setProperty('--lg-angle', (135 + ox * 1.05).toFixed(1) + 'deg');
         root.setProperty('--lg-stop-a', Math.max(12, 33 + oy * 0.25).toFixed(1) + '%');
         root.setProperty('--lg-stop-b', Math.min(88, 66 + oy * 0.35).toFixed(1) + '%');
         root.setProperty('--lg-glow-a', (0.24 + Math.abs(ox) * 0.004).toFixed(3));
         root.setProperty('--lg-glow-b', (0.58 + Math.abs(ox) * 0.006).toFixed(3));
-
-        // Subtle anisotropic elasticity on primary interactive pills (200px activation zone)
-        document.querySelectorAll('[class*="_newSession"]').forEach((btn) => {
-          const rect = btn.getBoundingClientRect();
-          if (rect.width <= 0 || rect.height <= 0) return;
-          const cx = rect.left + rect.width / 2;
-          const cy = rect.top + rect.height / 2;
-          const dx = e.clientX - cx;
-          const dy = e.clientY - cy;
-          const ex = Math.max(0, Math.abs(dx) - rect.width / 2);
-          const ey = Math.max(0, Math.abs(dy) - rect.height / 2);
-          const dist = Math.hypot(ex, ey);
-          if (dist > 140) {
-            if (btn.dataset.hantonElastic === '1') {
-              btn.style.transform = '';
-              btn.dataset.hantonElastic = '0';
-            }
-            return;
-          }
-          const fade = 1 - dist / 140;
-          const cd = Math.hypot(dx, dy) || 1;
-          const nx = dx / cd, ny = dy / cd;
-          const stretch = Math.min(cd / 260, 1) * 0.14 * fade;
-          const sx = 1 + Math.abs(nx) * stretch * 0.22 - Math.abs(ny) * stretch * 0.1;
-          const sy = 1 + Math.abs(ny) * stretch * 0.22 - Math.abs(nx) * stretch * 0.1;
-          const tx = dx * 0.03 * fade;
-          const ty = dy * 0.03 * fade;
-          btn.style.transform = 'translate3d(' + tx.toFixed(2) + 'px,' + ty.toFixed(2) + 'px,0) scaleX(' + sx.toFixed(4) + ') scaleY(' + sy.toFixed(4) + ')';
-          btn.dataset.hantonElastic = '1';
-        });
       });
     }, { passive: true });
   }
+
+  // Chinese IME '/' helper: when composer is empty (or right after whitespace) and user presses
+  // physical Slash in Chinese IME (producing '、' or '／'), auto-convert to ASCII '/' so slash menu opens!
+  document.addEventListener('beforeinput', function(e) {
+    const target = e.target;
+    if (!target || !target.closest || !target.closest('[data-composer-card]')) return;
+    if (e.data === '、' || e.data === '／') {
+      const txt = (target.textContent || '').replace(/\\u200B/g, '');
+      const trimmedEnd = txt.slice(-1);
+      if (txt.trim() === '' || /\\s/.test(trimmedEnd)) {
+        e.preventDefault();
+        document.execCommand('insertText', false, '/');
+      }
+    }
+  }, true);
+
+  // Display Chinese skill titles inside DSH's '/' trigger menu without breaking onPick
+  function applySlashChineseLabels() {
+    const map = window.__hantonSkillLabels || {};
+    document.querySelectorAll('[data-trigger-menu] [role="option"]').forEach(function(opt) {
+      const nameSpan = opt.querySelector('[class*="_itemName"]');
+      if (!nameSpan) return;
+      const orig = nameSpan.dataset.hantonOrigSlug || (nameSpan.textContent || '').trim();
+      if (!orig) return;
+      const zh = map[orig];
+      if (zh && zh !== orig) {
+        nameSpan.dataset.hantonOrigSlug = orig;
+        if (nameSpan.dataset.hantonZhApplied !== zh) {
+          nameSpan.dataset.hantonZhApplied = zh;
+          nameSpan.innerHTML = '<span class="hanton-slash-zh">' + escHtml(zh) + '</span>'
+            + '<span class="hanton-slash-slug">/' + escHtml(orig) + '</span>';
+        }
+      }
+    });
+  }
+  window.__hantonApplyLabels = applySlashChineseLabels;
+
+  // ==== Native Liquid Glass 「插件中心」 ====
+  let pcOpen = false;
+  let pcTab = 'skills';
+  let pcData = null;
+  let pcLoading = false;
+
+  function closePluginCenter() {
+    pcOpen = false;
+    const panel = document.getElementById('hanton-plugin-center');
+    if (panel) panel.remove();
+    const modal = document.getElementById('hanton-upload-backdrop');
+    if (modal) modal.remove();
+  }
+
+  function insertSkillInChat(dshSlug) {
+    closePluginCenter();
+    // Click New Session if needed, then focus composer and insert /slug
+    const editor = document.querySelector('[data-composer-card] [contenteditable="true"]');
+    if (editor) {
+      editor.focus();
+      document.execCommand('insertText', false, '/' + dshSlug + ' ');
+      showToast('已在输入框插入 /' + dshSlug + '，补充你的需求直接发送即可');
+    } else {
+      navigator.clipboard && navigator.clipboard.writeText('/' + dshSlug + ' ');
+      showToast('已复制 /' + dshSlug + ' ，请点「新会话」粘贴使用');
+    }
+  }
+
+  function openSkillUploadModal(skill) {
+    const existing = document.getElementById('hanton-upload-backdrop');
+    if (existing) existing.remove();
+
+    const backdrop = document.createElement('div');
+    backdrop.id = 'hanton-upload-backdrop';
+    backdrop.innerHTML = ''
+      + '<div class="hpc-modal">'
+      + '  <h3>提交 Skill 给管理员审核上架</h3>'
+      + '  <div class="hpc-m-sub">审核通过后，全员客户端将自动拉取安装并持续更新（来源：' + escHtml(skill.sourceLabel) + '，共 ' + skill.fileCount + ' 个文件）</div>'
+      + '  <form id="hpc-skill-form">'
+      + '    <div class="hpc-field">'
+      + '      <label>中文标题 *（将显示在插件中心和 / 菜单中）</label>'
+      + '      <input id="hpc-up-name" class="hpc-input" required placeholder="例如：周报自动生成助手" value="' + escHtml(skill.name) + '" />'
+      + '    </div>'
+      + '    <div class="hpc-field">'
+      + '      <label>功能与调用说明 *（告诉同事它能做什么、怎么调用）</label>'
+      + '      <textarea id="hpc-up-desc" class="hpc-textarea" rows="3" required placeholder="例如：根据本周工作记录自动生成汉顿规范周报，输入 /weekly-report 调用">' + escHtml(skill.description) + '</textarea>'
+      + '    </div>'
+      + '    <div style="display:grid;grid-template-columns:2fr 1fr;gap:10px;">'
+      + '      <div class="hpc-field">'
+      + '        <label>英文标识 (slug) *</label>'
+      + '        <input id="hpc-up-slug" class="hpc-input" required value="' + escHtml(skill.slug) + '" />'
+      + '      </div>'
+      + '      <div class="hpc-field">'
+      + '        <label>版本号</label>'
+      + '        <input id="hpc-up-ver" class="hpc-input" value="1.0.0" />'
+      + '      </div>'
+      + '    </div>'
+      + '    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:8px;">'
+      + '      <button type="button" class="hpc-btn" id="hpc-up-cancel">取消</button>'
+      + '      <button type="submit" class="hpc-btn hpc-btn--primary" id="hpc-up-submit">确认提交管理员审核</button>'
+      + '    </div>'
+      + '  </form>'
+      + '</div>';
+
+    document.body.appendChild(backdrop);
+    backdrop.addEventListener('click', function(ev) { if (ev.target === backdrop) backdrop.remove(); });
+    backdrop.querySelector('#hpc-up-cancel').addEventListener('click', function() { backdrop.remove(); });
+    backdrop.querySelector('#hpc-skill-form').addEventListener('submit', async function(ev) {
+      ev.preventDefault();
+      const btn = backdrop.querySelector('#hpc-up-submit');
+      btn.disabled = true; btn.textContent = '正在上传...';
+      try {
+        const res = await window.hantonBridge.submitLocalSkill({
+          dirPath: skill.dirPath,
+          slug: backdrop.querySelector('#hpc-up-slug').value.trim(),
+          name: backdrop.querySelector('#hpc-up-name').value.trim(),
+          description: backdrop.querySelector('#hpc-up-desc').value.trim(),
+          version: backdrop.querySelector('#hpc-up-ver').value.trim() || '1.0.0',
+        });
+        backdrop.remove();
+        showToast(res.isAdmin ? '已直接上架云端，全员将自动安装！' : '已提交管理员审核，通过后全员自动安装！');
+        await refreshPluginCenter();
+      } catch (err) {
+        showToast((err && err.message) || '上传失败', true);
+        btn.disabled = false; btn.textContent = '确认提交管理员审核';
+      }
+    });
+  }
+
+  function openMcpUploadModal() {
+    const existing = document.getElementById('hanton-upload-backdrop');
+    if (existing) existing.remove();
+
+    const backdrop = document.createElement('div');
+    backdrop.id = 'hanton-upload-backdrop';
+    backdrop.innerHTML = ''
+      + '<div class="hpc-modal">'
+      + '  <h3>提交 MCP 给管理员审核上架</h3>'
+      + '  <div class="hpc-m-sub">提交后你自己的电脑会立即自动安装；管理员审核通过后，全员将自动拉取安装</div>'
+      + '  <form id="hpc-mcp-form">'
+      + '    <div class="hpc-field">'
+      + '      <label>MCP 类型</label>'
+      + '      <select id="hpc-mcp-type" class="hpc-select">'
+      + '        <option value="mcp_remote">云端远程 MCP (HTTP / SSE，密钥云端加密托管)</option>'
+      + '        <option value="mcp_local">本地命令行 MCP (stdio，如 npx / uvx)</option>'
+      + '      </select>'
+      + '    </div>'
+      + '    <div class="hpc-field">'
+      + '      <label>中文标题 *</label>'
+      + '      <input id="hpc-mcp-name" class="hpc-input" required placeholder="例如：企业库存查询 MCP" />'
+      + '    </div>'
+      + '    <div class="hpc-field">'
+      + '      <label>功能与调用说明 *</label>'
+      + '      <textarea id="hpc-mcp-desc" class="hpc-textarea" rows="3" required placeholder="说明这个 MCP 能查询或操作什么，以及同事在对话中应该怎么提问触发"></textarea>'
+      + '    </div>'
+      + '    <div style="display:grid;grid-template-columns:2fr 1fr;gap:10px;">'
+      + '      <div class="hpc-field">'
+      + '        <label>英文标识 (slug) *</label>'
+      + '        <input id="hpc-mcp-slug" class="hpc-input" required placeholder="例如：inventory-mcp" />'
+      + '      </div>'
+      + '      <div class="hpc-field">'
+      + '        <label>版本号</label>'
+      + '        <input id="hpc-mcp-ver" class="hpc-input" value="1.0.0" />'
+      + '      </div>'
+      + '    </div>'
+      + '    <div id="hpc-mcp-remote-box">'
+      + '      <div class="hpc-field">'
+      + '        <label>远程 MCP 地址 (URL) *</label>'
+      + '        <input id="hpc-mcp-url" class="hpc-input" placeholder="https://mcp.example.com/mcp" />'
+      + '      </div>'
+      + '      <div class="hpc-field">'
+      + '        <label>可选：公共认证 Token（仅存云端加密，不落员工电脑）</label>'
+      + '        <input id="hpc-mcp-token" class="hpc-input" type="password" placeholder="Bearer xxx 或留空" />'
+      + '      </div>'
+      + '    </div>'
+      + '    <div id="hpc-mcp-local-box" style="display:none;">'
+      + '      <div style="display:grid;grid-template-columns:1fr 2fr;gap:10px;">'
+      + '        <div class="hpc-field">'
+      + '          <label>启动命令 *</label>'
+      + '          <input id="hpc-mcp-cmd" class="hpc-input" value="npx" />'
+      + '        </div>'
+      + '        <div class="hpc-field">'
+      + '          <label>命令参数（空格分隔）</label>'
+      + '          <input id="hpc-mcp-args" class="hpc-input" placeholder="-y @modelcontextprotocol/server-filesystem ." />'
+      + '        </div>'
+      + '      </div>'
+      + '    </div>'
+      + '    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:8px;">'
+      + '      <button type="button" class="hpc-btn" id="hpc-mcp-cancel">取消</button>'
+      + '      <button type="submit" class="hpc-btn hpc-btn--primary" id="hpc-mcp-submit">确认提交管理员审核</button>'
+      + '    </div>'
+      + '  </form>'
+      + '</div>';
+
+    document.body.appendChild(backdrop);
+    const typeSel = backdrop.querySelector('#hpc-mcp-type');
+    const remBox = backdrop.querySelector('#hpc-mcp-remote-box');
+    const locBox = backdrop.querySelector('#hpc-mcp-local-box');
+    typeSel.addEventListener('change', function() {
+      const isRemote = typeSel.value === 'mcp_remote';
+      remBox.style.display = isRemote ? 'block' : 'none';
+      locBox.style.display = isRemote ? 'none' : 'block';
+    });
+    backdrop.addEventListener('click', function(ev) { if (ev.target === backdrop) backdrop.remove(); });
+    backdrop.querySelector('#hpc-mcp-cancel').addEventListener('click', function() { backdrop.remove(); });
+    backdrop.querySelector('#hpc-mcp-form').addEventListener('submit', async function(ev) {
+      ev.preventDefault();
+      const btn = backdrop.querySelector('#hpc-mcp-submit');
+      btn.disabled = true; btn.textContent = '正在提交并安装...';
+      try {
+        const res = await window.hantonBridge.submitMcp({
+          type: typeSel.value,
+          name: backdrop.querySelector('#hpc-mcp-name').value.trim(),
+          description: backdrop.querySelector('#hpc-mcp-desc').value.trim(),
+          slug: backdrop.querySelector('#hpc-mcp-slug').value.trim(),
+          version: backdrop.querySelector('#hpc-mcp-ver').value.trim() || '1.0.0',
+          upstreamUrl: backdrop.querySelector('#hpc-mcp-url').value.trim(),
+          authToken: backdrop.querySelector('#hpc-mcp-token').value.trim(),
+          command: backdrop.querySelector('#hpc-mcp-cmd').value.trim(),
+          args: backdrop.querySelector('#hpc-mcp-args').value.trim(),
+        });
+        backdrop.remove();
+        showToast(res.isAdmin ? 'MCP 已上架云端并自动安装！' : 'MCP 已提交管理员审核并自动安装到你的电脑！');
+        await refreshPluginCenter();
+      } catch (err) {
+        showToast((err && err.message) || '提交失败', true);
+        btn.disabled = false; btn.textContent = '确认提交管理员审核';
+      }
+    });
+  }
+
+  function renderPluginCenter() {
+    const center = document.querySelector('[class*="_centerCol"]');
+    if (!center) return;
+    let panel = document.getElementById('hanton-plugin-center');
+    if (!panel) {
+      panel = document.createElement('div');
+      panel.id = 'hanton-plugin-center';
+      center.appendChild(panel);
+      hydrateGlass(panel, 'card');
+    }
+
+    let scroll = panel.querySelector('.hpc-scroll');
+    if (!scroll) {
+      scroll = document.createElement('div');
+      scroll.className = 'hpc-scroll';
+      panel.appendChild(scroll);
+    }
+
+    if (pcLoading || !pcData) {
+      scroll.innerHTML = '<div style="padding:60px 20px;text-align:center;color:#6b565b;font-size:14px;">正在扫描本机与云端 Skill / MCP 库...</div>';
+      return;
+    }
+
+    const cloudSkills = pcData.cloudSkills || [];
+    const localSkills = pcData.localSkills || [];
+    const mcps = pcData.mcps || [];
+    const myUploads = pcData.myUploads || [];
+
+    let bodyHtml = '';
+    if (pcTab === 'skills') {
+      bodyHtml += '<div class="hpc-sec-title">云端已自动安装 Skill（共 ' + cloudSkills.length + ' 项 · 后台有更新将自动同步）</div>';
+      if (cloudSkills.length === 0) {
+        bodyHtml += '<div class="hpc-card" style="color:#6b565b;font-size:13px;">云端暂无已上架 Skill，管理员上架后将自动出现在这里。</div>';
+      } else {
+        bodyHtml += '<div class="hpc-grid">' + cloudSkills.map(function(s) {
+          return '<div class="hpc-card">'
+            + '<div class="hpc-card-top"><div class="hpc-card-name">' + escHtml(s.name) + '</div><span class="hpc-badge hpc-badge--cloud">云端已安装 v' + escHtml(s.version) + '</span></div>'
+            + '<p class="hpc-card-desc">' + escHtml(s.description || '已自动安装到本机工作区') + '</p>'
+            + '<div class="hpc-usage"><strong>调用方法：</strong>在对话输入框输入 <span class="hpc-code">/' + escHtml(s.dshSlug) + '</span>（菜单中显示中文名「' + escHtml(s.name) + '」），或直接描述需求让 AI 自动触发。</div>'
+            + '<div class="hpc-card-foot">'
+            + '  <span style="font-size:11.5px;color:#7f6d71;">作者：' + escHtml(s.ownerName) + '</span>'
+            + '  <div style="display:flex;gap:6px;">'
+            + '    <button class="hpc-btn" data-copy-slug="' + escHtml(s.dshSlug) + '">复制指令</button>'
+            + '    <button class="hpc-btn hpc-btn--primary" data-use-slug="' + escHtml(s.dshSlug) + '">去对话调用</button>'
+            + '  </div>'
+            + '</div>'
+            + '</div>';
+        }).join('') + '</div>';
+      }
+
+      bodyHtml += '<div class="hpc-sec-title" style="margin-top:24px;">本机已安装 Skill（自动识别 AI 工具生成或外部下载的 Skill，共 ' + localSkills.length + ' 项）</div>';
+      if (localSkills.length === 0) {
+        bodyHtml += '<div class="hpc-card" style="color:#6b565b;font-size:13px;">暂未检测到未上传的本机 Skill。你可以点击右上角「导入本地 Skill」安装你下载或用 AI 制作的 Skill，安装后即可在这里一键提交上传审核！</div>';
+      } else {
+        bodyHtml += '<div class="hpc-grid">' + localSkills.map(function(s, idx) {
+          return '<div class="hpc-card">'
+            + '<div class="hpc-card-top"><div class="hpc-card-name">' + escHtml(s.name) + '</div><span class="hpc-badge hpc-badge--local">' + escHtml(s.sourceLabel) + '</span></div>'
+            + '<p class="hpc-card-desc">' + escHtml(s.description) + '</p>'
+            + '<div class="hpc-usage"><strong>本机调用：</strong>输入 <span class="hpc-code">/' + escHtml(s.slug) + '</span> 即可使用；点右下角可填写标题与说明提交给管理员审核上架。</div>'
+            + '<div class="hpc-card-foot">'
+            + '  <span style="font-size:11.5px;color:#7f6d71;">含 ' + s.fileCount + ' 个文件</span>'
+            + '  <div style="display:flex;gap:6px;">'
+            + '    <button class="hpc-btn" data-use-slug="' + escHtml(s.slug) + '">立即调用</button>'
+            + '    <button class="hpc-btn hpc-btn--primary" data-upload-local-idx="' + idx + '">提交上传审核</button>'
+            + '  </div>'
+            + '</div>'
+            + '</div>';
+        }).join('') + '</div>';
+      }
+    } else if (pcTab === 'mcps') {
+      bodyHtml += '<div class="hpc-sec-title">已自动安装的 MCP 工具库（共 ' + mcps.length + ' 项 · 后台有更新自动生效）</div>';
+      if (mcps.length === 0) {
+        bodyHtml += '<div class="hpc-card" style="color:#6b565b;font-size:13px;">当前暂未配置云端 MCP。管理员上架或你点击右上角「+ 提交新 MCP」后，将自动安装并直接连接使用。</div>';
+      } else {
+        bodyHtml += '<div class="hpc-grid">' + mcps.map(function(m) {
+          return '<div class="hpc-card">'
+            + '<div class="hpc-card-top"><div class="hpc-card-name">' + escHtml(m.name) + '</div><span class="hpc-badge hpc-badge--ok">已自动安装 · 已连接</span></div>'
+            + '<p class="hpc-card-desc">' + escHtml(m.description || '云端 MCP 工具，已自动挂载到工作台') + '</p>'
+            + '<div class="hpc-usage"><strong>调用方法：</strong>无需任何配置或命令，直接在对话里告诉 AI，例如：「请用「' + escHtml(m.name) + '」帮我查询/处理…」即可自动调用。</div>'
+            + '<div class="hpc-card-foot">'
+            + '  <span class="hpc-code">' + escHtml(m.type === 'mcp_remote' ? '云端安全代理 MCP' : '本地 MCP') + '</span>'
+            + '  <span style="font-size:11.5px;color:#7f6d71;">作者：' + escHtml(m.ownerName) + '</span>'
+            + '</div>'
+            + '</div>';
+        }).join('') + '</div>';
+      }
+    } else {
+      bodyHtml += '<div class="hpc-sec-title">我提交上传的 Skill / MCP 审核进度（共 ' + myUploads.length + ' 项）</div>';
+      if (myUploads.length === 0) {
+        bodyHtml += '<div class="hpc-card" style="color:#6b565b;font-size:13px;">你还没有提交过 Skill 或 MCP。在「Skill 库」点击本机 Skill 的「提交上传审核」或点右上角「+ 提交新 MCP」即可提交给管理员审核。</div>';
+      } else {
+        bodyHtml += '<div class="hpc-grid">' + myUploads.map(function(u) {
+          const stHtml = u.reviewStatus === 'pending'
+            ? '<span class="hpc-badge hpc-badge--warn">待管理员审核上架</span>'
+            : u.reviewStatus === 'rejected'
+              ? '<span class="hpc-badge hpc-badge--warn" style="color:#991b1b;background:rgba(185,28,28,0.12);">已驳回' + (u.reviewNote ? '：' + escHtml(u.reviewNote) : '') + '</span>'
+              : (u.visibility === 'official' || u.visibility === 'team')
+                ? '<span class="hpc-badge hpc-badge--ok">已通过 · 全员已自动同步</span>'
+                : '<span class="hpc-badge hpc-badge--local">个人私有</span>';
+          return '<div class="hpc-card">'
+            + '<div class="hpc-card-top"><div class="hpc-card-name">' + escHtml(u.name) + '</div>' + stHtml + '</div>'
+            + '<p class="hpc-card-desc">' + escHtml(u.description || '无说明') + '</p>'
+            + '<div class="hpc-card-foot"><span class="hpc-code">' + escHtml(u.slug) + '</span><span style="font-size:11.5px;color:#7f6d71;">v' + escHtml(u.latestVersion) + '</span></div>'
+            + '</div>';
+        }).join('') + '</div>';
+      }
+    }
+
+    scroll.innerHTML = ''
+      + '<div class="hpc-head">'
+      + '  <div>'
+      + '    <h2 class="hpc-title">插件中心</h2>'
+      + '    <div class="hpc-sub">云端 Skill 与 MCP 拉取即自动安装，管理员更新后全员自动静默同步</div>'
+      + '  </div>'
+      + '  <div class="hpc-actions">'
+      + '    <button class="hpc-btn" id="hpc-act-import-file">+ 导入 Skill 文件 (.md/.zip)</button>'
+      + '    <button class="hpc-btn" id="hpc-act-import-dir">+ 导入 Skill 文件夹</button>'
+      + '    <button class="hpc-btn hpc-btn--primary" id="hpc-act-add-mcp">+ 提交新 MCP</button>'
+      + '    <button class="hpc-btn" id="hpc-act-refresh">刷新</button>'
+      + '  </div>'
+      + '</div>'
+      + '<div class="hpc-guide">'
+      + '  <div class="hpc-guide-item"><h4>① 怎么调用 Skill</h4><p>在「新会话」输入框敲 <span class="hpc-code">/</span>（中英文输入法均可），从中文列表点选即可；也可直接提需求让 AI 自动匹配调用。</p></div>'
+      + '  <div class="hpc-guide-item"><h4>② 怎么调用 MCP</h4><p>云端 MCP 已自动安装并安全连接，无需手工配置，在对话中直接向 AI 说明要查的数据或操作即可自动调用。</p></div>'
+      + '  <div class="hpc-guide-item"><h4>③ 怎么分享自己的能力</h4><p>用 AI 生成或从别处下载安装的 Skill 会自动识别到「本机已安装」，点「提交上传审核」填写标题与说明，审核通过后全员自动安装。</p></div>'
+      + '</div>'
+      + '<div class="hpc-tabs">'
+      + '  <button class="hpc-btn ' + (pcTab === 'skills' ? 'hpc-btn--primary' : '') + '" data-hpc-tab="skills">Skill 库 (' + (cloudSkills.length + localSkills.length) + ')</button>'
+      + '  <button class="hpc-btn ' + (pcTab === 'mcps' ? 'hpc-btn--primary' : '') + '" data-hpc-tab="mcps">MCP 库 (' + mcps.length + ')</button>'
+      + '  <button class="hpc-btn ' + (pcTab === 'mine' ? 'hpc-btn--primary' : '') + '" data-hpc-tab="mine">我的上传与审核 (' + myUploads.length + ')</button>'
+      + '</div>'
+      + bodyHtml;
+
+    // Bind interactive actions
+    scroll.querySelectorAll('[data-hpc-tab]').forEach(function(b) {
+      b.addEventListener('click', function() { pcTab = b.getAttribute('data-hpc-tab'); renderPluginCenter(); });
+    });
+    scroll.querySelector('#hpc-act-refresh').addEventListener('click', function() { void refreshPluginCenter(); });
+    scroll.querySelector('#hpc-act-add-mcp').addEventListener('click', function() { openMcpUploadModal(); });
+    scroll.querySelector('#hpc-act-import-file').addEventListener('click', async function() {
+      try {
+        const res = await window.hantonBridge.importLocalSkill('file');
+        if (res && !res.canceled) {
+          showToast('已安装本地 Skill「' + res.skill.name + '」，现在可以直接 / 调用或提交上传审核！');
+          await refreshPluginCenter();
+        }
+      } catch (err) { showToast((err && err.message) || '导入失败', true); }
+    });
+    scroll.querySelector('#hpc-act-import-dir').addEventListener('click', async function() {
+      try {
+        const res = await window.hantonBridge.importLocalSkill('folder');
+        if (res && !res.canceled) {
+          showToast('已安装本地 Skill 文件夹「' + res.skill.name + '」，现在可以直接 / 调用或提交上传审核！');
+          await refreshPluginCenter();
+        }
+      } catch (err) { showToast((err && err.message) || '导入失败', true); }
+    });
+    scroll.querySelectorAll('[data-copy-slug]').forEach(function(b) {
+      b.addEventListener('click', function() {
+        const sl = b.getAttribute('data-copy-slug');
+        navigator.clipboard && navigator.clipboard.writeText('/' + sl + ' ');
+        showToast('已复制调用指令 /' + sl);
+      });
+    });
+    scroll.querySelectorAll('[data-use-slug]').forEach(function(b) {
+      b.addEventListener('click', function() { insertSkillInChat(b.getAttribute('data-use-slug')); });
+    });
+    scroll.querySelectorAll('[data-upload-local-idx]').forEach(function(b) {
+      b.addEventListener('click', function() {
+        const idx = Number(b.getAttribute('data-upload-local-idx'));
+        const sk = localSkills[idx];
+        if (sk) openSkillUploadModal(sk);
+      });
+    });
+  }
+
+  async function refreshPluginCenter() {
+    if (!window.hantonBridge) return;
+    pcLoading = true;
+    renderPluginCenter();
+    try {
+      pcData = await window.hantonBridge.getPluginCenterData();
+      if (pcData && pcData.skillLabels) {
+        window.__hantonSkillLabels = Object.assign({}, window.__hantonSkillLabels, pcData.skillLabels);
+      }
+    } catch (err) {
+      showToast((err && err.message) || '加载插件中心失败', true);
+    } finally {
+      pcLoading = false;
+      if (pcOpen) renderPluginCenter();
+    }
+  }
+
+  function openPluginCenter() {
+    pcOpen = true;
+    void refreshPluginCenter();
+  }
+
+  // Close Plugin Center automatically when user clicks any other sidebar nav / session item
+  document.addEventListener('click', function(e) {
+    if (!pcOpen) return;
+    const t = e.target;
+    if (!t || !t.closest) return;
+    if (t.closest('#hanton-plugin-center') || t.closest('#hanton-upload-backdrop')) return;
+    const sidebar = t.closest('[class*="_sidebarCol"]');
+    if (sidebar && !t.closest('[data-hanton-plugin-center-btn="1"]')) {
+      closePluginCenter();
+    }
+  }, true);
 
   let maskSeq = 0;
   function makeHantonMarkSvg(size) {
@@ -662,17 +1120,37 @@ export const BRANDING_OVERLAY_JS = `
     mountOpticalInfrastructure();
     if (!document.body) return;
 
-    // Hydrate floating Sidebar root inside *_sidebarCol
-    document.querySelectorAll('[class*="_sidebarCol"] > div').forEach((el) => hydrateGlass(el, 'rail'));
-    // Hydrate hero Composer Card
-    document.querySelectorAll('[data-composer-card]').forEach((el) => hydrateGlass(el, 'card'));
-    // Hydrate Rightbar inspector panel when open
-    document.querySelectorAll('[data-rightbar-col] > div').forEach((el) => hydrateGlass(el, 'rail'));
-    // Hydrate Chat Message Bubbles
-    document.querySelectorAll('[data-message-bubble]').forEach((el) => hydrateGlass(el, 'pill'));
+    document.querySelectorAll('[class*="_sidebarCol"] > div').forEach(function(el) { hydrateGlass(el, 'rail'); });
+    document.querySelectorAll('[data-composer-card]').forEach(function(el) { hydrateGlass(el, 'card'); });
+    document.querySelectorAll('[data-rightbar-col] > div').forEach(function(el) { hydrateGlass(el, 'rail'); });
+    document.querySelectorAll('[data-message-bubble]').forEach(function(el) { hydrateGlass(el, 'pill'); });
 
-    // Replace every DeepSeek whale icon (sidebar 24px, collapsed rail 24px, center hero 36px)
-    document.querySelectorAll('svg[viewBox="0 0 23.16 17.04"]').forEach((svg) => {
+    // Hijack sidebar 「插件」 button -> rename to 「插件中心」 & open our Liquid Glass Plugin Center
+    document.querySelectorAll('[class*="_sidebarCol"] [class*="_panelRow"]').forEach(function(btn) {
+      const txt = (btn.textContent || '').trim();
+      if (txt === '插件' || txt === 'Plugins' || txt === '插件中心') {
+        if (btn.dataset.hantonPluginCenterBtn !== '1') {
+          btn.dataset.hantonPluginCenterBtn = '1';
+          const titleEl = btn.querySelector('[class*="_panelTitle"]') || btn;
+          const tw = document.createTreeWalker(titleEl, NodeFilter.SHOW_TEXT);
+          let tn;
+          while ((tn = tw.nextNode())) {
+            if (tn.nodeValue && (tn.nodeValue.trim() === '插件' || tn.nodeValue.trim() === 'Plugins')) {
+              tn.nodeValue = '插件中心';
+            }
+          }
+          btn.addEventListener('click', function(ev) {
+            ev.preventDefault();
+            ev.stopPropagation();
+            if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
+            openPluginCenter();
+          }, true);
+        }
+      }
+    });
+
+    // Replace DeepSeek whale icons
+    document.querySelectorAll('svg[viewBox="0 0 23.16 17.04"]').forEach(function(svg) {
       if (svg.dataset.hantonSwapped === '1') return;
       svg.dataset.hantonSwapped = '1';
       const w = parseFloat(svg.getAttribute('width') || '24');
@@ -683,8 +1161,8 @@ export const BRANDING_OVERLAY_JS = `
       svg.insertAdjacentElement('afterend', span);
     });
 
-    // Replace sidebar DeepSeek HARNESS wordmark SVG with LEEHANTON AI badge
-    document.querySelectorAll('svg[viewBox="0 0 182 24"], svg[viewBox="26 0 156 24"]').forEach((svg) => {
+    // Replace DeepSeek HARNESS wordmark
+    document.querySelectorAll('svg[viewBox="0 0 182 24"], svg[viewBox="26 0 156 24"]').forEach(function(svg) {
       if (svg.dataset.hantonSwapped === '1') return;
       svg.dataset.hantonSwapped = '1';
       const span = document.createElement('span');
@@ -717,14 +1195,55 @@ export const BRANDING_OVERLAY_JS = `
         }
       }
     }
+
+    // Replace DSH's bottom-left sidebar footer ("… 更多" -> 设置/意见反馈/登录) with a clean direct 「退出登录」 button!
+    document.querySelectorAll('[class*="_sidebarCol"] [class*="_footArea"]').forEach(function(foot) {
+      if (foot.dataset.hantonFootReplaced === '1') return;
+      foot.dataset.hantonFootReplaced = '1';
+      Array.from(foot.children).forEach(function(ch) {
+        if (!ch.classList || !ch.classList.contains('hanton-sidebar-logout-wrap')) {
+          ch.style.display = 'none';
+        }
+      });
+      const wrap = document.createElement('div');
+      wrap.className = 'hanton-sidebar-logout-wrap';
+      wrap.style.cssText = 'padding:6px 4px 2px;width:100%;box-sizing:border-box;';
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.style.cssText = 'width:100%;display:flex;align-items:center;justify-content:center;gap:7px;padding:8px 12px;border-radius:12px;border:1px solid rgba(130,21,31,0.16);background:rgba(255,255,255,0.68);color:#82151F;font-size:13px;font-weight:700;cursor:pointer;transition:background 0.15s ease,transform 0.15s ease;box-shadow:0 4px 12px -6px rgba(58,14,20,0.16),inset 0 1px 1px rgba(255,255,255,0.85);';
+      btn.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg><span>退出登录</span>';
+      btn.addEventListener('mouseenter', function() { btn.style.background = 'rgba(255,255,255,0.95)'; });
+      btn.addEventListener('mouseleave', function() { btn.style.background = 'rgba(255,255,255,0.68)'; });
+      btn.addEventListener('click', function(ev) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        if (window.hantonBridge && window.hantonBridge.logout) {
+          if (confirm('确定退出当前汉顿智能AI平台账号吗？')) {
+            void window.hantonBridge.logout();
+          }
+        }
+      });
+      wrap.appendChild(btn);
+      foot.appendChild(wrap);
+    });
+
+    // Also hide DSH's useless "意见反馈" / "登录" items if any menu opens
+    document.querySelectorAll('[role="menu"] button, [role="menu"] [role="menuitem"], [data-menu-popup] button, [data-menu-popup] [role="menuitem"]').forEach(function(item) {
+      const txt = (item.textContent || '').trim();
+      if (txt === '登录' || txt === 'Sign in' || txt === 'Log in' || txt === '意见反馈' || txt === 'Feedback') {
+        item.style.display = 'none';
+      }
+    });
+
+    applySlashChineseLabels();
   }
 
   applyBrandingAndGlass();
   let scheduled = false;
-  const obs = new MutationObserver(() => {
+  const obs = new MutationObserver(function() {
     if (scheduled) return;
     scheduled = true;
-    requestAnimationFrame(() => {
+    requestAnimationFrame(function() {
       scheduled = false;
       applyBrandingAndGlass();
     });

@@ -43,16 +43,15 @@ export function registerBootstrapRoutes(app: FastifyInstance, pool: DbPool, conf
       ]);
       const binding = bindRes.rows[0];
       let models: AllowedModelSpec[] = binding?.allowed_models || [];
-      // If admin left model list in "auto-sync all relay models" mode ([]), fetch live from user's bound relay key!
+      // If admin set "auto-sync all relay models" ([]), fetch live models directly from user's bound relay key!
       if (models.length === 0 && binding?.relay_base_url && binding?.relay_key_encrypted) {
         try {
           const decryptedKey = decryptSecret(binding.relay_key_encrypted, config.masterKey);
           models = await fetchModelsFromRelay(binding.relay_base_url, decryptedKey);
         } catch {
-          models = DEFAULT_MODELS;
+          models = [];
         }
       }
-      if (models.length === 0) models = DEFAULT_MODELS;
 
       const fetchRelease = async (ch: ReleaseChannel) => {
         const res = await pool.query<{
@@ -128,7 +127,8 @@ export function registerBootstrapRoutes(app: FastifyInstance, pool: DbPool, conf
         LEFT JOIN user_subscriptions s ON s.asset_id = a.id AND s.user_id = $1
         WHERE
           (s.enabled = TRUE)
-          OR (a.visibility = 'official' AND (s.enabled IS NULL OR s.enabled = TRUE))
+          OR (a.visibility IN ('official', 'team') AND a.trust_level = 'verified' AND (s.enabled IS NULL OR s.enabled = TRUE))
+          OR (a.owner_id = $1 AND (s.enabled IS NULL OR s.enabled = TRUE))
         ORDER BY a.visibility ASC, a.slug ASC
         `,
         [auth.user.id],

@@ -9,10 +9,7 @@ const { Pool } = pg;
 
 export type DbPool = pg.Pool;
 
-export const DEFAULT_MODELS: AllowedModelSpec[] = [
-  { id: 'deepseek-chat', displayName: 'DeepSeek Chat', input: ['text'] },
-  { id: 'deepseek-reasoner', displayName: 'DeepSeek Reasoner', input: ['text'], reasoning: true },
-];
+export const DEFAULT_MODELS: AllowedModelSpec[] = [];
 
 export async function initDatabase(config: HubConfig): Promise<DbPool> {
   const pool = new Pool({

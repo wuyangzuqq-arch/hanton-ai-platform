@@ -1,6 +1,7 @@
 appId: com.leehanton.ai.platform
 productName: 汉顿智能AI平台
 electronVersion: "35.2.0"
+compression: normal
 npmRebuild: false
 afterPack: ./after-pack.cjs
 copyright: Copyright © 2026 LEEHANTON. Powered by DeepSeek Harness (MIT).

@@ -131,7 +131,7 @@ export function registerAdminRoutes(app: FastifyInstance, pool: DbPool, config: 
           hasKey: Boolean(u.relay_key_encrypted),
           keyHint: u.key_hint || '',
           apiProtocol: u.api_protocol || 'openai-completions',
-          allowedModels: u.allowed_models || DEFAULT_MODELS,
+          allowedModels: u.allowed_models || [],
           dailyQuotaUsd: u.daily_quota_usd ?? 20,
           monthlyQuotaUsd: u.monthly_quota_usd ?? 200,
           todaySpendEstUsd: Number(u.day_spend || 0),

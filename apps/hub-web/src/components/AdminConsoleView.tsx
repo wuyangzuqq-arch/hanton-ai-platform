@@ -281,6 +281,8 @@ export const AdminConsoleView: React.FC<{
         relayKey: (keyOverride ?? erKey).trim() || undefined,
       });
       setErFetchedModels(res.models);
+      const validSet = new Set(res.models.map((m) => m.id));
+      setErSelectedIds((prev) => prev.filter((id) => validSet.has(id)));
     } catch (err) {
       setErFetchErr((err as Error).message);
     } finally {
@@ -329,7 +331,7 @@ export const AdminConsoleView: React.FC<{
     const existingIds = item.relayBinding.allowedModels.map((m) => m.id);
     setErAutoSyncAll(existingIds.length === 0);
     setErSelectedIds(existingIds);
-    setErFetchedModels(item.relayBinding.allowedModels);
+    setErFetchedModels([]);
     setErFetchErr(null);
     setErDaily(item.relayBinding.dailyQuotaUsd);
     setErMonthly(item.relayBinding.monthlyQuotaUsd);

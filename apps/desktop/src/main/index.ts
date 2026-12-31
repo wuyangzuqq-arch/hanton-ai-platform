@@ -1,7 +1,7 @@
 import path from 'node:path';
-import { app, BrowserWindow, ipcMain, WebContentsView } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, shell, WebContentsView } from 'electron';
 import { BRANDING_OVERLAY_CSS, BRANDING_OVERLAY_JS } from '@hanton/dsh-branding';
-import { approveUnverifiedAsset, syncHantonHub } from '@hanton/dsh-team-hub';
+import { approveUnverifiedAsset, syncHantonHub, type SyncReport } from '@hanton/dsh-team-hub';
 import {
   clearStoredAuth,
   getDefaultHubUrl,
@@ -14,14 +14,20 @@ import {
 } from './auth';
 import { DshRuntimeManager } from './runtime-manager';
 import { setupShellAutoUpdater } from './updater';
+import {
+  buildSkillLabelMap,
+  importLocalSkillFromPath,
+  packLocalSkillForUpload,
+  scanLocalInstalledSkills,
+  toValidSkillSlug,
+} from './local-skills';
 
-const TOP_BAR_HEIGHT = 58;
+const TOP_BAR_HEIGHT = 48;
 
 let mainWindow: BrowserWindow | null = null;
 let workspaceView: WebContentsView | null = null;
-let marketView: WebContentsView | null = null;
-let activeTab: 'workspace' | 'market' = 'workspace';
 let liveSession: LiveSession | null = null;
+let lastSyncReport: SyncReport | null = null;
 let refreshTimer: NodeJS.Timeout | null = null;
 let syncTimer: NodeJS.Timeout | null = null;
 
@@ -32,32 +38,30 @@ function emitToShell(kind: string, payload: unknown) {
   mainWindow?.webContents.send('hanton:event', { kind, payload });
 }
 
+function pushSkillLabelsToWorkspace() {
+  if (!workspaceView) return;
+  const labels = buildSkillLabelMap(getHantonHome(), lastSyncReport?.bootstrap.assets || []);
+  workspaceView.webContents.send('hanton:skill-labels', labels);
+  const json = JSON.stringify(labels);
+  void workspaceView.webContents
+    .executeJavaScript(`window.__hantonSkillLabels = ${json}; window.__hantonApplyLabels && window.__hantonApplyLabels();`)
+    .catch(() => {});
+}
+
 function layoutViews() {
-  if (!mainWindow) return;
+  if (!mainWindow || !workspaceView) return;
   const [w, h] = mainWindow.getContentSize();
   const bounds = { x: 0, y: TOP_BAR_HEIGHT, width: w, height: Math.max(0, h - TOP_BAR_HEIGHT) };
   const hidden = { x: 0, y: 0, width: 0, height: 0 };
-
-  if (workspaceView) {
-    const showWs = activeTab === 'workspace' && Boolean(liveSession);
-    workspaceView.setVisible(showWs);
-    workspaceView.setBounds(showWs ? bounds : hidden);
-  }
-  if (marketView) {
-    const showMk = activeTab === 'market' && Boolean(liveSession);
-    marketView.setVisible(showMk);
-    marketView.setBounds(showMk ? bounds : hidden);
-  }
+  const show = Boolean(liveSession);
+  workspaceView.setVisible(show);
+  workspaceView.setBounds(show ? bounds : hidden);
 }
 
 function destroyViews() {
   if (mainWindow && workspaceView) {
     mainWindow.contentView.removeChildView(workspaceView);
     workspaceView = null;
-  }
-  if (mainWindow && marketView) {
-    mainWindow.contentView.removeChildView(marketView);
-    marketView = null;
   }
 }
 
@@ -67,10 +71,23 @@ async function forceLogout(reason: string) {
   refreshTimer = null;
   syncTimer = null;
   liveSession = null;
+  lastSyncReport = null;
   clearStoredAuth();
   destroyViews();
   await runtimeManager.stopAll();
   emitToShell('logged-out', { reason });
+}
+
+function emitSyncSummary(report: SyncReport) {
+  lastSyncReport = report;
+  emitToShell('sync-report', {
+    skillsCount: report.skillsCount,
+    remoteMcpCount: report.remoteMcpCount + report.localMcpCount,
+    cliInstalledCount: report.cliInstalledCount,
+    pendingApprovalAssets: report.pendingApprovalAssets,
+    runtimeVersion: report.bootstrap.runtimeRelease?.runtimeVersion || runtimeManager.getStatus().runtimeVersion,
+  });
+  pushSkillLabelsToWorkspace();
 }
 
 async function startOrRestartWorkspace(session: LiveSession): Promise<string | null> {
@@ -84,17 +101,25 @@ async function startOrRestartWorkspace(session: LiveSession): Promise<string | n
         mainWindow.contentView.removeChildView(workspaceView);
         workspaceView = null;
       }
-      workspaceView = new WebContentsView();
+      workspaceView = new WebContentsView({
+        webPreferences: {
+          preload: path.join(__dirname, 'workspace-preload.js'),
+          contextIsolation: true,
+          nodeIntegration: false,
+        },
+      });
       workspaceView.setBackgroundColor('#f6efee');
       mainWindow.contentView.addChildView(workspaceView);
+
       const injectBranding = () => {
         void workspaceView?.webContents.insertCSS(BRANDING_OVERLAY_CSS).catch(() => {});
         void workspaceView?.webContents.executeJavaScript(BRANDING_OVERLAY_JS).catch(() => {});
+        pushSkillLabelsToWorkspace();
       };
       workspaceView.webContents.on('dom-ready', injectBranding);
       workspaceView.webContents.on('did-finish-load', injectBranding);
       workspaceView.webContents.on('did-fail-load', (_e, code, desc) => {
-        if (code === -3) return; // benign redirect abort (303 auth cookie redirect)
+        if (code === -3) return; // benign 303 auth cookie redirect abort
         emitToShell('workspace-state', {
           state: 'error',
           message: `本地工作台页面加载失败 (${code}): ${desc}`,
@@ -104,6 +129,7 @@ async function startOrRestartWorkspace(session: LiveSession): Promise<string | n
       layoutViews();
       await workspaceView.webContents.loadURL(dshUrl);
       layoutViews();
+      pushSkillLabelsToWorkspace();
       emitToShell('workspace-state', {
         state: 'ready',
         message: `内核 v${runtimeManager.getStatus().runtimeVersion} 运行中`,
@@ -117,6 +143,44 @@ async function startOrRestartWorkspace(session: LiveSession): Promise<string | n
   }
 }
 
+async function runSilentAutoSync(restartIfPatchChanged: boolean): Promise<SyncReport | null> {
+  if (!liveSession) return null;
+  try {
+    const r = await syncHantonHub({
+      hubUrl: liveSession.hubUrl,
+      accessToken: liveSession.accessToken,
+      dshHome: getHantonHome(),
+    });
+    emitSyncSummary(r);
+
+    // Also silently apply incremental runtime update if admin activated a newer DSH runtime version
+    if (r.bootstrap.runtimeRelease) {
+      try {
+        const updated = await runtimeManager.applyIncrementalRuntimeUpdate(
+          r.bootstrap.runtimeRelease,
+          liveSession.accessToken,
+        );
+        if (updated && liveSession) {
+          await startOrRestartWorkspace(liveSession);
+          return r;
+        }
+      } catch {
+        // non-fatal; keep running current runtime
+      }
+    }
+
+    if (restartIfPatchChanged && r.patchChanged && liveSession) {
+      await startOrRestartWorkspace(liveSession);
+    }
+    return r;
+  } catch (err) {
+    if ((err as Error).name === 'SessionRevokedError') {
+      await forceLogout('账号已被停用或会话已下线');
+    }
+    return null;
+  }
+}
+
 async function bootSessionWorkspace(session: LiveSession) {
   liveSession = session;
   emitToShell('status', { text: '正在同步云端能力与内核版本...' });
@@ -126,23 +190,13 @@ async function bootSessionWorkspace(session: LiveSession) {
     accessToken: session.accessToken,
     dshHome: getHantonHome(),
   });
+  emitSyncSummary(report);
 
-  emitToShell('sync-report', {
-    skillsCount: report.skillsCount,
-    remoteMcpCount: report.remoteMcpCount + report.localMcpCount,
-    cliInstalledCount: report.cliInstalledCount,
-    pendingApprovalAssets: report.pendingApprovalAssets,
-    runtimeVersion: report.bootstrap.runtimeRelease?.runtimeVersion || runtimeManager.getStatus().runtimeVersion,
-  });
-
-  // Show topbar immediately with clear loading state so user sees live progress while runtime unpacks/boots
-  activeTab = 'workspace';
   emitToShell('ready', {
     user: session.user,
-    activeTab: 'workspace',
     runtime: runtimeManager.getStatus(),
   });
-  emitToShell('workspace-state', { state: 'loading', message: '正在准备 AI 对话工作台内核...' });
+  emitToShell('workspace-state', { state: 'loading', message: '正在启动 AI 对话工作台...' });
 
   // Apply incremental runtime hot-update if cloud targets a newer runtimeVersion
   if (report.bootstrap.runtimeRelease) {
@@ -152,28 +206,12 @@ async function bootSessionWorkspace(session: LiveSession) {
         session.accessToken,
         (msg) => emitToShell('workspace-state', { state: 'loading', message: msg }),
       );
-    } catch (err) {
-      emitToShell('workspace-state', {
-        state: 'loading',
-        message: `云端增量更新跳过 (${(err as Error).message})，使用内置内核启动...`,
-      });
-    }
-  }
-
-  // Prepare Cloud Market view in parallel
-  destroyViews();
-  if (mainWindow) {
-    marketView = new WebContentsView();
-    mainWindow.contentView.addChildView(marketView);
-    marketView.setVisible(false);
-    try {
-      const ticket = await requestWebTicket(session);
-      void marketView.webContents.loadURL(`${session.hubUrl}/?ticket=${encodeURIComponent(ticket)}`).catch(() => {});
     } catch {
-      void marketView.webContents.loadURL(session.hubUrl).catch(() => {});
+      // fallback to bundled pre-unpacked runtime
     }
   }
 
+  destroyViews();
   await startOrRestartWorkspace(session);
 
   if (refreshTimer) clearInterval(refreshTimer);
@@ -187,37 +225,17 @@ async function bootSessionWorkspace(session: LiveSession) {
     }
   }, 12 * 60 * 1000);
 
+  // Automatic background cloud sync every 60s so admin updates & approved skills/MCPs arrive automatically
   if (syncTimer) clearInterval(syncTimer);
-  syncTimer = setInterval(async () => {
-    if (!liveSession) return;
-    try {
-      const r = await syncHantonHub({
-        hubUrl: liveSession.hubUrl,
-        accessToken: liveSession.accessToken,
-        dshHome: getHantonHome(),
-      });
-      emitToShell('sync-report', {
-        skillsCount: r.skillsCount,
-        remoteMcpCount: r.remoteMcpCount + r.localMcpCount,
-        cliInstalledCount: r.cliInstalledCount,
-        pendingApprovalAssets: r.pendingApprovalAssets,
-        runtimeVersion: runtimeManager.getStatus().runtimeVersion,
-      });
-      if (r.patchChanged && liveSession) {
-        void startOrRestartWorkspace(liveSession);
-      }
-    } catch (err) {
-      if ((err as Error).name === 'SessionRevokedError') {
-        await forceLogout('账号已被停用或会话已下线');
-      }
-    }
-  }, 5 * 60 * 1000);
+  syncTimer = setInterval(() => {
+    void runSilentAutoSync(true);
+  }, 60 * 1000);
 }
 
 function createWindow() {
   mainWindow = new BrowserWindow({
-    width: 1360,
-    height: 860,
+    width: 1380,
+    height: 880,
     minWidth: 1024,
     minHeight: 680,
     title: '汉顿智能AI平台 · LEEHANTON',
@@ -276,72 +294,227 @@ app.whenReady().then(() => {
     return { ok: true };
   });
 
-  ipcMain.handle('ui:switch-tab', async (_e, tab: 'workspace' | 'market') => {
-    const prevTab = activeTab;
-    activeTab = tab;
-    layoutViews();
-    // Auto-install newly subscribed Skills & MCPs immediately when returning from Cloud Marketplace!
-    if (prevTab === 'market' && tab === 'workspace' && liveSession) {
-      void syncHantonHub({
-        hubUrl: liveSession.hubUrl,
-        accessToken: liveSession.accessToken,
-        dshHome: getHantonHome(),
-      })
-        .then((r) => {
-          emitToShell('sync-report', {
-            skillsCount: r.skillsCount,
-            remoteMcpCount: r.remoteMcpCount + r.localMcpCount,
-            cliInstalledCount: r.cliInstalledCount,
-            pendingApprovalAssets: r.pendingApprovalAssets,
-            runtimeVersion: runtimeManager.getStatus().runtimeVersion,
-          });
-          if (r.patchChanged && liveSession) {
-            void startOrRestartWorkspace(liveSession);
-          }
-        })
-        .catch(() => {});
-    }
-    return { ok: true, activeTab };
-  });
-
   ipcMain.handle('workspace:retry', async () => {
     if (!liveSession) return { ok: false };
     const url = await startOrRestartWorkspace(liveSession);
     return { ok: Boolean(url) };
   });
 
-  ipcMain.handle('hub:sync-now', async () => {
-    if (!liveSession) throw new Error('尚未登录');
-    const report = await syncHantonHub({
-      hubUrl: liveSession.hubUrl,
-      accessToken: liveSession.accessToken,
-      dshHome: getHantonHome(),
-    });
-    emitToShell('sync-report', {
-      skillsCount: report.skillsCount,
-      remoteMcpCount: report.remoteMcpCount + report.localMcpCount,
-      cliInstalledCount: report.cliInstalledCount,
-      pendingApprovalAssets: report.pendingApprovalAssets,
-      runtimeVersion: runtimeManager.getStatus().runtimeVersion,
-    });
-    if (report.patchChanged && liveSession) {
-      await startOrRestartWorkspace(liveSession);
-    }
-    return { ok: true, report };
-  });
-
   ipcMain.handle('hub:approve-asset', async (_e, slug: string) => {
     approveUnverifiedAsset(slug, getHantonHome());
-    if (liveSession) {
-      const r = await syncHantonHub({
-        hubUrl: liveSession.hubUrl,
-        accessToken: liveSession.accessToken,
-        dshHome: getHantonHome(),
-      });
-      if (r.patchChanged) await startOrRestartWorkspace(liveSession);
+    await runSilentAutoSync(true);
+    return { ok: true };
+  });
+
+  ipcMain.handle('shell:open-admin', async () => {
+    if (!liveSession) return { ok: false };
+    try {
+      const ticket = await requestWebTicket(liveSession);
+      await shell.openExternal(`${liveSession.hubUrl}/?ticket=${encodeURIComponent(ticket)}`);
+    } catch {
+      await shell.openExternal(liveSession.hubUrl);
     }
     return { ok: true };
   });
+
+  // ---- Native Liquid Glass 「插件中心」 IPC APIs ----
+  ipcMain.handle('plugin-center:data', async () => {
+    if (!liveSession) throw new Error('尚未登录');
+    // Refresh silently first so Plugin Center always shows the latest cloud skills & MCPs
+    const report = (await runSilentAutoSync(false)) || lastSyncReport;
+    const cloudAssets = report?.bootstrap.assets || [];
+
+    const cloudSkills = cloudAssets
+      .filter((a) => a.type === 'skill')
+      .map((a) => ({
+        id: a.id,
+        slug: a.slug,
+        dshSlug: toValidSkillSlug(a.slug),
+        name: a.name,
+        description: a.description,
+        version: a.version,
+        visibility: a.visibility,
+        ownerName: a.ownerName,
+      }));
+
+    const mcps = cloudAssets
+      .filter((a) => a.type === 'mcp_remote' || a.type === 'mcp_local')
+      .map((a) => ({
+        id: a.id,
+        slug: a.slug,
+        type: a.type,
+        name: a.name,
+        description: a.description,
+        version: a.version,
+        visibility: a.visibility,
+        ownerName: a.ownerName,
+      }));
+
+    const allLocal = scanLocalInstalledSkills(getHantonHome(), cloudAssets);
+    const localOnlySkills = allLocal.filter((s) => !s.isCloudManaged);
+
+    // Fetch user's own uploaded assets & live review statuses from Cloud Hub
+    let myUploads: Array<{
+      id: string;
+      type: string;
+      slug: string;
+      name: string;
+      description: string;
+      visibility: string;
+      reviewStatus: string;
+      reviewNote: string;
+      latestVersion: string;
+    }> = [];
+    try {
+      const res = await fetch(`${liveSession.hubUrl}/api/v1/assets?mine=true`, {
+        headers: { Authorization: `Bearer ${liveSession.accessToken}` },
+      });
+      if (res.ok) {
+        const body = (await res.json()) as { assets?: typeof myUploads };
+        myUploads = body.assets || [];
+      }
+    } catch {
+      // ignore offline
+    }
+
+    return {
+      cloudSkills,
+      localSkills: localOnlySkills,
+      mcps,
+      myUploads,
+      skillLabels: buildSkillLabelMap(getHantonHome(), cloudAssets),
+      isAdmin: liveSession.user.role === 'admin',
+      userName: liveSession.user.displayName,
+    };
+  });
+
+  ipcMain.handle('plugin-center:import-skill', async (_e, mode: 'file' | 'folder') => {
+    if (!mainWindow) return { canceled: true };
+    const result = await dialog.showOpenDialog(mainWindow, {
+      title: mode === 'folder' ? '选择本地 Skill 文件夹（包含 SKILL.md）' : '选择本地 Skill 文件（.md / .zip）',
+      properties: mode === 'folder' ? ['openDirectory'] : ['openFile'],
+      filters: mode === 'file' ? [{ name: 'Skill 文件', extensions: ['md', 'zip'] }] : undefined,
+    });
+    if (result.canceled || result.filePaths.length === 0) return { canceled: true };
+
+    const imported = importLocalSkillFromPath(result.filePaths[0], getHantonHome());
+    pushSkillLabelsToWorkspace();
+    return { canceled: false, skill: imported };
+  });
+
+  ipcMain.handle(
+    'plugin-center:submit-skill',
+    async (
+      _e,
+      payload: {
+        dirPath: string;
+        slug: string;
+        name: string;
+        description: string;
+        version?: string;
+      },
+    ) => {
+      if (!liveSession) throw new Error('尚未登录');
+      const slug = toValidSkillSlug(payload.slug || payload.name);
+      const name = String(payload.name || '').trim();
+      const description = String(payload.description || '').trim();
+      if (!name) throw new Error('请填写中文标题');
+      if (!description) throw new Error('请填写功能与调用说明');
+
+      const packed = packLocalSkillForUpload(payload.dirPath, slug, name, description);
+      const form = new FormData();
+      form.set('type', 'skill');
+      form.set('slug', slug);
+      form.set('name', name);
+      form.set('description', description);
+      form.set('version', (payload.version || '1.0.0').trim());
+      form.set('visibility', liveSession.user.role === 'admin' ? 'official' : 'private');
+      form.set('submitForReview', 'true');
+      form.set('manifest', JSON.stringify({ entryFile: packed.filename }));
+      form.set('file', new Blob([new Uint8Array(packed.buffer)], { type: packed.mimeType }), packed.filename);
+
+      const res = await fetch(`${liveSession.hubUrl}/api/v1/assets`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${liveSession.accessToken}` },
+        body: form,
+      });
+      if (!res.ok) {
+        const err = (await res.json().catch(() => ({}))) as { message?: string };
+        throw new Error(err.message || `上传失败 (${res.status})`);
+      }
+
+      await runSilentAutoSync(false);
+      return { ok: true, slug, isAdmin: liveSession.user.role === 'admin' };
+    },
+  );
+
+  ipcMain.handle(
+    'plugin-center:submit-mcp',
+    async (
+      _e,
+      payload: {
+        type: 'mcp_remote' | 'mcp_local';
+        slug: string;
+        name: string;
+        description: string;
+        version?: string;
+        upstreamUrl?: string;
+        authToken?: string;
+        command?: string;
+        args?: string;
+      },
+    ) => {
+      if (!liveSession) throw new Error('尚未登录');
+      const slug = toValidSkillSlug(payload.slug || payload.name);
+      const name = String(payload.name || '').trim();
+      const description = String(payload.description || '').trim();
+      if (!name) throw new Error('请填写 MCP 标题');
+      if (!description) throw new Error('请填写功能与调用说明');
+
+      const form = new FormData();
+      form.set('type', payload.type);
+      form.set('slug', slug);
+      form.set('name', name);
+      form.set('description', description);
+      form.set('version', (payload.version || '1.0.0').trim());
+      form.set('visibility', liveSession.user.role === 'admin' ? 'official' : 'private');
+      form.set('submitForReview', 'true');
+
+      if (payload.type === 'mcp_remote') {
+        const url = String(payload.upstreamUrl || '').trim();
+        if (!url) throw new Error('请填写远程 MCP 地址');
+        form.set(
+          'manifest',
+          JSON.stringify({ upstreamUrl: url, transport: 'streamable-http', credentialScope: 'shared' }),
+        );
+        if (payload.authToken?.trim()) {
+          form.set('sharedCredentials', JSON.stringify({ Authorization: payload.authToken.trim() }));
+        }
+      } else {
+        const cmd = String(payload.command || '').trim();
+        if (!cmd) throw new Error('请填写本地 MCP 启动命令');
+        const args = String(payload.args || '')
+          .trim()
+          .split(/\s+/)
+          .filter(Boolean);
+        form.set('manifest', JSON.stringify({ command: cmd, args, envTemplate: [] }));
+      }
+
+      const res = await fetch(`${liveSession.hubUrl}/api/v1/assets`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${liveSession.accessToken}` },
+        body: form,
+      });
+      if (!res.ok) {
+        const err = (await res.json().catch(() => ({}))) as { message?: string };
+        throw new Error(err.message || `上传失败 (${res.status})`);
+      }
+
+      // Immediately sync & mount locally so uploader can use it right away
+      await runSilentAutoSync(true);
+      return { ok: true, slug, isAdmin: liveSession.user.role === 'admin' };
+    },
+  );
 
   ipcMain.handle('updater:install', async () => {
     if (updaterCtrl) await updaterCtrl.installNow();

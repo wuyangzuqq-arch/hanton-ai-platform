@@ -68,49 +68,42 @@
         background: linear-gradient(var(--lg-angle), rgba(130,21,31,0.06) 0%, rgba(255,255,255,0.55) var(--lg-stop-a), rgba(255,255,255,0.88) var(--lg-stop-b), rgba(130,21,31,0.08) 100%);
       }
 
-      /* Top Liquid Glass Navigation Bar (58px) */
+      /* Ultra-clean minimalist Liquid Glass Top Bar (48px) */
       #topbar {
         display: none;
-        height: 58px;
-        padding: 0 18px;
+        height: 48px;
+        padding: 0 16px;
         align-items: center;
         justify-content: space-between;
         position: relative;
         z-index: 10;
-        border-bottom: 1px solid rgba(130, 21, 31, 0.14);
-        box-shadow: 0 6px 20px -10px rgba(58, 14, 20, 0.2);
+        border-bottom: 1px solid rgba(130, 21, 31, 0.10);
       }
-      .brand-row { display: flex; align-items: center; gap: 10px; }
-      .brand-title { font-size: 15px; font-weight: 800; color: var(--brand); letter-spacing: 0.03em; }
-      .brand-sub { font-size: 10px; font-weight: 700; letter-spacing: 0.16em; color: var(--muted); }
+      .brand-row { display: flex; align-items: center; gap: 9px; }
+      .brand-title { font-size: 14.5px; font-weight: 800; color: var(--brand); letter-spacing: 0.03em; }
+      .brand-sub { font-size: 9.5px; font-weight: 700; letter-spacing: 0.16em; color: var(--muted); }
       .nav-pills { display: flex; align-items: center; gap: 8px; }
       .pill-btn {
         border: 1px solid rgba(130, 21, 31, 0.15);
         background: rgba(255, 255, 255, 0.68);
         color: var(--ink);
-        padding: 7px 16px;
+        padding: 5px 13px;
         border-radius: 999px;
-        font-size: 13px;
+        font-size: 12px;
         font-weight: 600;
         cursor: pointer;
         transition: transform 0.16s ease, background 0.16s ease, box-shadow 0.18s ease;
-        box-shadow: 0 4px 12px -6px rgba(58, 14, 20, 0.18), inset 0 1px 1px rgba(255, 255, 255, 0.8);
+        box-shadow: 0 4px 12px -6px rgba(58, 14, 20, 0.16), inset 0 1px 1px rgba(255, 255, 255, 0.8);
       }
       .pill-btn:hover { background: rgba(255, 255, 255, 0.94); }
       .pill-btn:active { transform: scale(0.95); }
-      .pill-btn.active {
-        background: linear-gradient(135deg, #981b27, #7a121c);
-        color: #fff;
-        border-color: transparent;
-        box-shadow: 0 8px 20px -6px rgba(130, 21, 31, 0.58), inset 0 1px 1px rgba(255, 255, 255, 0.35);
-      }
       .meta-badge {
-        font-size: 11.5px;
+        font-size: 11px;
         color: var(--brand);
         font-weight: 600;
-        background: rgba(130, 21, 31, 0.08);
-        border: 1px solid rgba(130, 21, 31, 0.15);
-        padding: 4px 10px;
+        background: rgba(130, 21, 31, 0.07);
+        border: 1px solid rgba(130, 21, 31, 0.14);
+        padding: 3.5px 10px;
         border-radius: 999px;
       }
 
@@ -173,14 +166,14 @@
   <body>
     <div class="silk-bg"><div class="silk-a"></div><div class="silk-b"></div></div>
 
-    <!-- Top Liquid Glass Bar shown after login -->
+    <!-- Clean Minimalist Liquid Glass Header (zero manual sync / tab clutter) -->
     <div id="topbar" class="lg-box">
-      <span class="lg-warp" style="--lg-tint: rgba(255,255,255,0.66);"></span>
+      <span class="lg-warp" style="--lg-tint: rgba(255,255,255,0.62);"></span>
       <span class="lg-rim-s"></span>
       <span class="lg-rim-o"></span>
 
       <div class="brand-row">
-        <svg width="32" height="32" viewBox="0 0 100 100" fill="none">
+        <svg width="28" height="28" viewBox="0 0 100 100" fill="none">
           <defs>
             <mask id="bar-m">
               <rect width="100" height="100" fill="black" />
@@ -200,21 +193,16 @@
       </div>
 
       <div class="nav-pills">
-        <button id="btn-tab-workspace" class="pill-btn active">AI 工作台</button>
-        <button id="btn-tab-market" class="pill-btn">云端能力市场</button>
-        <button id="btn-sync" class="pill-btn">同步 Skill/MCP/CLI</button>
+        <span id="sync-summary" class="meta-badge">云端已自动同步</span>
+        <button id="btn-admin-portal" class="pill-btn" style="display:none; border-color:rgba(130,21,31,0.3); color:#82151F;">管理后台</button>
         <button id="btn-update" class="pill-btn" style="display:none; border-color:#82151F; color:#82151F;">重启安装更新</button>
-      </div>
-
-      <div class="nav-pills">
-        <span id="sync-summary" class="meta-badge">已就绪</span>
-        <span id="user-label" style="font-size:13px; font-weight:600;"></span>
+        <span id="user-label" style="font-size:12.5px; font-weight:600; margin:0 2px;"></span>
         <button id="btn-logout" class="pill-btn">退出</button>
       </div>
     </div>
 
     <!-- Workspace Loading / Diagnostic Panel -->
-    <div id="workspace-overlay" style="display:none; position:relative; z-index:5; height:calc(100% - 58px); align-items:center; justify-content:center; padding:24px;">
+    <div id="workspace-overlay" style="display:none; position:relative; z-index:5; height:calc(100% - 48px); align-items:center; justify-content:center; padding:24px;">
       <div class="lg-card lg-box" style="max-width:480px; text-align:center;">
         <span class="lg-warp"></span><span class="lg-rim-s"></span><span class="lg-rim-o"></span>
         <div style="font-size:16px; font-weight:800; color:#82151F; margin-bottom:10px;" id="ws-title">正在启动 AI 对话工作台...</div>
@@ -246,7 +234,7 @@
           <div style="font-size:11.5px; font-weight:800; letter-spacing:0.24em; color:#82151F; margin-top:8px;">LEEHANTON</div>
         </div>
         <h1>汉顿智能AI平台</h1>
-        <div class="sub">输入员工账号密码登录，自动同步团队 Skill · MCP · CLI</div>
+        <div class="sub">输入员工账号密码登录，云端 Skill · MCP 自动安装与持续更新</div>
 
         <form id="login-form">
           <div class="field">
@@ -272,7 +260,6 @@
     </div>
 
     <script>
-      // Mount procedural roundedRectSDF 3-channel RGB displacement filter (rdev/liquid-glass-react)
       (function initShellLiquidGlass() {
         const w = 160, h = 96;
         const c = document.createElement('canvas'); c.width = w; c.height = h;
@@ -342,9 +329,7 @@
       const inpUser = document.getElementById('inp-user');
       const inpPass = document.getElementById('inp-pass');
       const inpHub = document.getElementById('inp-hub');
-      const btnWs = document.getElementById('btn-tab-workspace');
-      const btnMk = document.getElementById('btn-tab-market');
-      const btnSync = document.getElementById('btn-sync');
+      const btnAdminPortal = document.getElementById('btn-admin-portal');
       const btnUpdate = document.getElementById('btn-update');
       const btnLogout = document.getElementById('btn-logout');
       const syncSummary = document.getElementById('sync-summary');
@@ -354,20 +339,14 @@
       const wsMsg = document.getElementById('ws-msg');
       const btnRetryWs = document.getElementById('btn-retry-ws');
 
-      function setActiveTabUI(tab) {
-        btnWs.classList.toggle('active', tab === 'workspace');
-        btnMk.classList.toggle('active', tab === 'market');
-      }
-
       api.onStatusEvent(({ kind, payload }) => {
         if (kind === 'status') statusMsg.textContent = payload.text || '';
-        if (kind === 'warning') syncSummary.textContent = payload.text || '';
         if (kind === 'ready') {
           loginScreen.style.display = 'none';
           topbar.style.display = 'flex';
           wsOverlay.style.display = 'flex';
           userLabel.textContent = payload.user.displayName;
-          setActiveTabUI(payload.activeTab);
+          btnAdminPortal.style.display = payload.user.role === 'admin' ? 'inline-block' : 'none';
         }
         if (kind === 'workspace-state') {
           if (payload.state === 'ready') {
@@ -385,7 +364,7 @@
           }
         }
         if (kind === 'sync-report') {
-          syncSummary.textContent = `Skill ${payload.skillsCount} · MCP ${payload.remoteMcpCount} · CLI ${payload.cliInstalledCount}`;
+          syncSummary.textContent = `自动同步 · Skill ${payload.skillsCount} · MCP ${payload.remoteMcpCount}`;
           if (payload.pendingApprovalAssets && payload.pendingApprovalAssets.length > 0) {
             const first = payload.pendingApprovalAssets[0];
             if (confirm(`检测到未审核的可执行资产「${first.name}」(作者: ${first.ownerName})，是否信任并安装到本机？`)) {
@@ -423,7 +402,7 @@
       document.getElementById('login-form').addEventListener('submit', async (e) => {
         e.preventDefault();
         btnSubmit.disabled = true;
-        statusMsg.textContent = '正在验证账号并拉取云端能力...';
+        statusMsg.textContent = '正在验证账号并自动同步云端能力...';
         try {
           await api.login({ hubUrl: inpHub.value, username: inpUser.value, password: inpPass.value });
           inpPass.value = '';
@@ -433,12 +412,7 @@
         }
       });
 
-      btnWs.addEventListener('click', async () => { await api.switchTab('workspace'); setActiveTabUI('workspace'); });
-      btnMk.addEventListener('click', async () => { await api.switchTab('market'); setActiveTabUI('market'); });
-      btnSync.addEventListener('click', async () => {
-        syncSummary.textContent = '同步中...';
-        await api.syncNow();
-      });
+      btnAdminPortal.addEventListener('click', () => api.openAdminPortal());
       btnUpdate.addEventListener('click', () => api.installShellUpdate());
       btnLogout.addEventListener('click', () => api.logout());
     </script>
