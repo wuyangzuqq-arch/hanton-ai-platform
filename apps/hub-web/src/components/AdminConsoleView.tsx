@@ -26,18 +26,131 @@ import { LiquidGlassSurface } from './LiquidGlass';
 
 type AdminTab = 'users' | 'sessions' | 'releases' | 'audit';
 
-function parseModelsInput(text: string): AllowedModelSpec[] {
-  return text
-    .split(/[\n,]+/)
-    .map((s) => s.trim())
-    .filter(Boolean)
-    .map((id) => ({
-      id,
-      displayName: id,
-      input: ['text'],
-      reasoning: /reasoner|r1|o1|o3|thinking/i.test(id),
-    }));
-}
+const RelayModelPicker: React.FC<{
+  autoSyncAll: boolean;
+  onChangeAutoSyncAll: (v: boolean) => void;
+  fetchedModels: AllowedModelSpec[];
+  selectedIds: string[];
+  onChangeSelectedIds: (ids: string[]) => void;
+  fetching: boolean;
+  fetchError: string | null;
+  onFetchNow: () => void;
+}> = ({
+  autoSyncAll,
+  onChangeAutoSyncAll,
+  fetchedModels,
+  selectedIds,
+  onChangeSelectedIds,
+  fetching,
+  fetchError,
+  onFetchNow,
+}) => {
+  const [filterText, setFilterText] = useState('');
+  const visible = fetchedModels.filter((m) => m.id.toLowerCase().includes(filterText.trim().toLowerCase()));
+  const selectedSet = new Set(selectedIds);
+
+  const toggle = (id: string) => {
+    if (selectedSet.has(id)) onChangeSelectedIds(selectedIds.filter((x) => x !== id));
+    else onChangeSelectedIds([...selectedIds, id]);
+  };
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+        <label style={{ fontSize: 12, fontWeight: 700 }}>可用模型配置（自动从中转站拉取，无需手填）</label>
+        <button
+          type="button"
+          className="hanton-btn hanton-btn--glass"
+          style={{ padding: '4px 12px', fontSize: 12 }}
+          disabled={fetching}
+          onClick={onFetchNow}
+        >
+          <RefreshCw size={12} /> {fetching ? '正在拉取模型...' : '刷新拉取中转站模型'}
+        </button>
+      </div>
+
+      <div style={{ display: 'flex', gap: 14, fontSize: 12.5 }}>
+        <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5, cursor: 'pointer' }}>
+          <input type="radio" checked={autoSyncAll} onChange={() => onChangeAutoSyncAll(true)} />
+          <strong>全部跟随该 Key 自动同步（推荐）</strong>
+        </label>
+        <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5, cursor: 'pointer' }}>
+          <input type="radio" checked={!autoSyncAll} onChange={() => onChangeAutoSyncAll(false)} />
+          仅勾选指定模型 ({selectedIds.length})
+        </label>
+      </div>
+
+      {fetchError && <div style={{ fontSize: 12, color: '#991b1b' }}>{fetchError}</div>}
+
+      {autoSyncAll ? (
+        <div style={{ fontSize: 12, color: 'var(--ink-secondary)', padding: '8px 10px', borderRadius: 10, background: 'rgba(255,255,255,0.65)' }}>
+          {fetchedModels.length > 0
+            ? `已自动拉取到 ${fetchedModels.length} 个可用模型（${fetchedModels.slice(0, 4).map((m) => m.id).join('、')}${fetchedModels.length > 4 ? ' 等' : ''}），员工桌面端将实时同步该 Key 的全部模型。`
+            : '员工登录和同步时，服务端会自动从你的中转站拉取该 Key 有权限的全部模型并下发到桌面端。'}
+        </div>
+      ) : (
+        <div style={{ padding: 10, borderRadius: 12, background: 'rgba(255,255,255,0.72)', border: '1px solid rgba(130,21,31,0.12)', display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+            <input
+              className="hanton-input"
+              style={{ padding: '6px 10px', fontSize: 12 }}
+              placeholder={`搜索已拉取的 ${fetchedModels.length} 个模型...`}
+              value={filterText}
+              onChange={(e) => setFilterText(e.target.value)}
+            />
+            <button
+              type="button"
+              className="hanton-btn hanton-btn--glass"
+              style={{ padding: '5px 10px', fontSize: 11.5, whiteSpace: 'nowrap' }}
+              onClick={() => onChangeSelectedIds(fetchedModels.map((m) => m.id))}
+            >
+              全选
+            </button>
+            <button
+              type="button"
+              className="hanton-btn hanton-btn--glass"
+              style={{ padding: '5px 10px', fontSize: 11.5, whiteSpace: 'nowrap' }}
+              onClick={() => onChangeSelectedIds([])}
+            >
+              清空
+            </button>
+          </div>
+          <div style={{ maxHeight: 150, overflowY: 'auto', display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+            {visible.length === 0 ? (
+              <span style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
+                {fetching ? '正在从中转站获取模型列表...' : '暂无模型，请先填入中转站地址和 Key 后点右上角「刷新拉取」'}
+              </span>
+            ) : (
+              visible.map((m) => {
+                const active = selectedSet.has(m.id);
+                return (
+                  <button
+                    type="button"
+                    key={m.id}
+                    onClick={() => toggle(m.id)}
+                    style={{
+                      border: active ? '1px solid #82151F' : '1px solid rgba(130,21,31,0.16)',
+                      background: active ? 'rgba(130,21,31,0.12)' : 'rgba(255,255,255,0.85)',
+                      color: active ? '#82151F' : '#1a1113',
+                      borderRadius: 999,
+                      padding: '4px 10px',
+                      fontSize: 12,
+                      fontWeight: active ? 700 : 500,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {active ? '✓ ' : ''}
+                    {m.id}
+                  </button>
+                );
+              })
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
 
 export const AdminConsoleView: React.FC<{
   onNotify: (msg: string, isError?: boolean) => void;
@@ -80,9 +193,13 @@ export const AdminConsoleView: React.FC<{
   const [nuDept, setNuDept] = useState('业务部');
   const [nuRole, setNuRole] = useState<UserRole>('member');
   const [nuChannel, setNuChannel] = useState<ReleaseChannel>('stable');
-  const [nuRelayUrl, setNuRelayUrl] = useState('https://api.deepseek.com/v1');
+  const [nuRelayUrl, setNuRelayUrl] = useState('https://api.hanrouter.ai/v1');
   const [nuRelayKey, setNuRelayKey] = useState('');
-  const [nuModels, setNuModels] = useState('deepseek-chat, deepseek-reasoner');
+  const [nuAutoSyncAll, setNuAutoSyncAll] = useState(true);
+  const [nuFetchedModels, setNuFetchedModels] = useState<AllowedModelSpec[]>([]);
+  const [nuSelectedIds, setNuSelectedIds] = useState<string[]>([]);
+  const [nuFetchingModels, setNuFetchingModels] = useState(false);
+  const [nuFetchErr, setNuFetchErr] = useState<string | null>(null);
   const [nuDailyQuota, setNuDailyQuota] = useState(20);
   const [nuMonthlyQuota, setNuMonthlyQuota] = useState(200);
 
@@ -90,7 +207,11 @@ export const AdminConsoleView: React.FC<{
   const [editRelayTarget, setEditRelayTarget] = useState<{ user: UserProfile; relayBinding: RelayBindingSummary } | null>(null);
   const [erUrl, setErUrl] = useState('');
   const [erKey, setErKey] = useState('');
-  const [erModels, setErModels] = useState('');
+  const [erAutoSyncAll, setErAutoSyncAll] = useState(true);
+  const [erFetchedModels, setErFetchedModels] = useState<AllowedModelSpec[]>([]);
+  const [erSelectedIds, setErSelectedIds] = useState<string[]>([]);
+  const [erFetchingModels, setErFetchingModels] = useState(false);
+  const [erFetchErr, setErFetchErr] = useState<string | null>(null);
   const [erDaily, setErDaily] = useState(20);
   const [erMonthly, setErMonthly] = useState(200);
 
@@ -120,9 +241,43 @@ export const AdminConsoleView: React.FC<{
     void loadAll();
   }, [tab]);
 
+  const fetchModelsForNewUser = async () => {
+    setNuFetchingModels(true);
+    setNuFetchErr(null);
+    try {
+      const res = await api.adminFetchRelayModels({ relayBaseUrl: nuRelayUrl, relayKey: nuRelayKey });
+      setNuFetchedModels(res.models);
+      if (nuSelectedIds.length === 0) setNuSelectedIds(res.models.map((m) => m.id));
+    } catch (err) {
+      setNuFetchErr((err as Error).message);
+    } finally {
+      setNuFetchingModels(false);
+    }
+  };
+
+  const fetchModelsForEditUser = async (userId: string, urlOverride?: string, keyOverride?: string) => {
+    setErFetchingModels(true);
+    setErFetchErr(null);
+    try {
+      const res = await api.adminFetchRelayModels({
+        userId,
+        relayBaseUrl: urlOverride ?? erUrl,
+        relayKey: (keyOverride ?? erKey).trim() || undefined,
+      });
+      setErFetchedModels(res.models);
+    } catch (err) {
+      setErFetchErr((err as Error).message);
+    } finally {
+      setErFetchingModels(false);
+    }
+  };
+
   const handleCreateUser = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
+      const chosenModels = nuAutoSyncAll
+        ? []
+        : nuSelectedIds.map((id) => nuFetchedModels.find((m) => m.id === id) || { id, displayName: id, input: ['text'] as Array<'text' | 'image'> });
       await api.adminCreateUser({
         username: nuUsername,
         password: nuPassword,
@@ -133,7 +288,7 @@ export const AdminConsoleView: React.FC<{
         mustChangePassword: true,
         relayBaseUrl: nuRelayUrl,
         relayKey: nuRelayKey,
-        allowedModels: parseModelsInput(nuModels),
+        allowedModels: chosenModels,
         dailyQuotaUsd: Number(nuDailyQuota),
         monthlyQuotaUsd: Number(nuMonthlyQuota),
       });
@@ -143,6 +298,8 @@ export const AdminConsoleView: React.FC<{
       setNuPassword('');
       setNuDisplayName('');
       setNuRelayKey('');
+      setNuFetchedModels([]);
+      setNuSelectedIds([]);
       await loadAll();
     } catch (err) {
       onNotify((err as Error).message, true);
@@ -153,23 +310,34 @@ export const AdminConsoleView: React.FC<{
     setEditRelayTarget(item);
     setErUrl(item.relayBinding.relayBaseUrl);
     setErKey('');
-    setErModels(item.relayBinding.allowedModels.map((m) => m.id).join(', '));
+    const existingIds = item.relayBinding.allowedModels.map((m) => m.id);
+    setErAutoSyncAll(existingIds.length === 0);
+    setErSelectedIds(existingIds);
+    setErFetchedModels(item.relayBinding.allowedModels);
+    setErFetchErr(null);
     setErDaily(item.relayBinding.dailyQuotaUsd);
     setErMonthly(item.relayBinding.monthlyQuotaUsd);
+    if (item.relayBinding.hasKey) {
+      void fetchModelsForEditUser(item.user.id, item.relayBinding.relayBaseUrl, '');
+    }
   };
 
   const handleSaveRelay = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editRelayTarget) return;
     try {
+      const chosenModels = erAutoSyncAll
+        ? []
+        : erSelectedIds.map((id) => erFetchedModels.find((m) => m.id === id) || { id, displayName: id, input: ['text'] as Array<'text' | 'image'> });
       await api.adminUpdateRelay(editRelayTarget.user.id, {
         relayBaseUrl: erUrl,
         relayKey: erKey.trim() || undefined,
-        allowedModels: parseModelsInput(erModels),
+        autoSyncAllModels: erAutoSyncAll,
+        allowedModels: chosenModels,
         dailyQuotaUsd: Number(erDaily),
         monthlyQuotaUsd: Number(erMonthly),
       });
-      onNotify(`已更新「${editRelayTarget.user.displayName}」的中转站绑定（员工电脑无感生效，零 Key 落地）`);
+      onNotify(`已更新「${editRelayTarget.user.displayName}」的中转站绑定（模型自动同步，零 Key 落地）`);
       setEditRelayTarget(null);
       await loadAll();
     } catch (err) {
@@ -343,7 +511,11 @@ export const AdminConsoleView: React.FC<{
                     </div>
                   </td>
                   <td>
-                    <div style={{ fontSize: 12 }}>{relayBinding.allowedModels.map((m) => m.id).join(', ') || '不限'}</div>
+                    <div style={{ fontSize: 12 }}>
+                      {relayBinding.allowedModels.length === 0
+                        ? '自动同步该 Key 全部模型'
+                        : `${relayBinding.allowedModels.length} 个指定模型 (${relayBinding.allowedModels.slice(0, 2).map((m) => m.id).join(', ')}${relayBinding.allowedModels.length > 2 ? '…' : ''})`}
+                    </div>
                     <div style={{ fontSize: 11.5, color: 'var(--ink-muted)', marginTop: 3 }}>
                       今日 ${relayBinding.todaySpendEstUsd.toFixed(2)} / ${relayBinding.dailyQuotaUsd} · 本月 ${relayBinding.monthSpendEstUsd.toFixed(2)} / ${relayBinding.monthlyQuotaUsd}
                     </div>
@@ -621,10 +793,16 @@ export const AdminConsoleView: React.FC<{
                   <label style={{ fontSize: 12, fontWeight: 600 }}>该员工专属唯一 Key (sk-...)</label>
                   <input className="hanton-input" type="password" value={nuRelayKey} onChange={(e) => setNuRelayKey(e.target.value)} placeholder="sk-..." />
                 </div>
-                <div>
-                  <label style={{ fontSize: 12, fontWeight: 600 }}>允许使用的模型 ID（逗号分隔）</label>
-                  <input className="hanton-input" value={nuModels} onChange={(e) => setNuModels(e.target.value)} />
-                </div>
+                <RelayModelPicker
+                  autoSyncAll={nuAutoSyncAll}
+                  onChangeAutoSyncAll={setNuAutoSyncAll}
+                  fetchedModels={nuFetchedModels}
+                  selectedIds={nuSelectedIds}
+                  onChangeSelectedIds={setNuSelectedIds}
+                  fetching={nuFetchingModels}
+                  fetchError={nuFetchErr}
+                  onFetchNow={() => void fetchModelsForNewUser()}
+                />
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
                   <div>
                     <label style={{ fontSize: 12, fontWeight: 600 }}>日限额 ($)</label>
@@ -670,10 +848,16 @@ export const AdminConsoleView: React.FC<{
                 </label>
                 <input className="hanton-input" type="password" placeholder="输入新的 sk-... Key" value={erKey} onChange={(e) => setErKey(e.target.value)} />
               </div>
-              <div>
-                <label style={{ fontSize: 12, fontWeight: 600 }}>授权模型白名单（逗号分隔）</label>
-                <input className="hanton-input" value={erModels} onChange={(e) => setErModels(e.target.value)} />
-              </div>
+              <RelayModelPicker
+                autoSyncAll={erAutoSyncAll}
+                onChangeAutoSyncAll={setErAutoSyncAll}
+                fetchedModels={erFetchedModels}
+                selectedIds={erSelectedIds}
+                onChangeSelectedIds={setErSelectedIds}
+                fetching={erFetchingModels}
+                fetchError={erFetchErr}
+                onFetchNow={() => void fetchModelsForEditUser(editRelayTarget.user.id)}
+              />
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
                 <div>
                   <label style={{ fontSize: 12, fontWeight: 600 }}>日限额 ($)</label>

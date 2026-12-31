@@ -15,6 +15,8 @@ import type { HubConfig } from '../config.js';
 import type { DbPool } from '../db.js';
 import { getAuth, iso, requireAuth } from '../auth-middleware.js';
 import { DEFAULT_MODELS, writeAudit } from '../db.js';
+import { decryptSecret } from '../security.js';
+import { fetchModelsFromRelay } from './admin.js';
 
 export function registerBootstrapRoutes(app: FastifyInstance, pool: DbPool, config: HubConfig): void {
   const resolvePublicUrl = (hostHeader?: string): string => {
@@ -32,11 +34,25 @@ export function registerBootstrapRoutes(app: FastifyInstance, pool: DbPool, conf
       const publicUrl = resolvePublicUrl(req.headers.host);
 
       const bindRes = await pool.query<{
+        relay_base_url: string;
+        relay_key_encrypted: string;
         api_protocol: 'openai-completions' | 'openai-responses';
         allowed_models: AllowedModelSpec[];
-      }>('SELECT api_protocol, allowed_models FROM user_relay_bindings WHERE user_id = $1', [auth.user.id]);
+      }>('SELECT relay_base_url, relay_key_encrypted, api_protocol, allowed_models FROM user_relay_bindings WHERE user_id = $1', [
+        auth.user.id,
+      ]);
       const binding = bindRes.rows[0];
-      const models = binding?.allowed_models || DEFAULT_MODELS;
+      let models: AllowedModelSpec[] = binding?.allowed_models || [];
+      // If admin left model list in "auto-sync all relay models" mode ([]), fetch live from user's bound relay key!
+      if (models.length === 0 && binding?.relay_base_url && binding?.relay_key_encrypted) {
+        try {
+          const decryptedKey = decryptSecret(binding.relay_key_encrypted, config.masterKey);
+          models = await fetchModelsFromRelay(binding.relay_base_url, decryptedKey);
+        } catch {
+          models = DEFAULT_MODELS;
+        }
+      }
+      if (models.length === 0) models = DEFAULT_MODELS;
 
       const fetchRelease = async (ch: ReleaseChannel) => {
         const res = await pool.query<{

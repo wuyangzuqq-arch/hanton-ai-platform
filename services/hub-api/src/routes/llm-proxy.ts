@@ -6,6 +6,7 @@ import type { DbPool } from '../db.js';
 import { authenticateRequest } from '../auth-middleware.js';
 import { decryptSecret } from '../security.js';
 import { writeAudit } from '../db.js';
+import { fetchModelsFromRelay } from './admin.js';
 
 interface RelayBindingRow {
   user_id: string;
@@ -46,11 +47,23 @@ export function registerLlmProxyRoutes(app: FastifyInstance, pool: DbPool, confi
     if (!auth) {
       return reply.code(401).send({ error: { message: '登录会话已失效，请重新登录汉顿智能AI平台', type: 'auth_error' } });
     }
-    const res = await pool.query<{ allowed_models: AllowedModelSpec[] }>(
-      'SELECT allowed_models FROM user_relay_bindings WHERE user_id = $1',
-      [auth.user.id],
-    );
-    const models = res.rows[0]?.allowed_models || [];
+    const res = await pool.query<{
+      relay_base_url: string;
+      relay_key_encrypted: string;
+      allowed_models: AllowedModelSpec[];
+    }>('SELECT relay_base_url, relay_key_encrypted, allowed_models FROM user_relay_bindings WHERE user_id = $1', [
+      auth.user.id,
+    ]);
+    const row = res.rows[0];
+    let models = row?.allowed_models || [];
+    if (models.length === 0 && row?.relay_base_url && row?.relay_key_encrypted) {
+      try {
+        const key = decryptSecret(row.relay_key_encrypted, config.masterKey);
+        models = await fetchModelsFromRelay(row.relay_base_url, key);
+      } catch {
+        models = [];
+      }
+    }
     const nowSec = Math.floor(Date.now() / 1000);
     return reply.send({
       object: 'list',

@@ -189,12 +189,19 @@ export const api = {
       body: JSON.stringify(payload),
     }),
 
+  adminFetchRelayModels: (payload: { relayBaseUrl?: string; relayKey?: string; userId?: string }) =>
+    request<{ models: AllowedModelSpec[]; count: number }>('/api/v1/admin/relay/fetch-models', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
   adminUpdateRelay: (
     userId: string,
     payload: {
       relayBaseUrl: string;
       relayKey?: string;
       allowedModels?: AllowedModelSpec[];
+      autoSyncAllModels?: boolean;
       dailyQuotaUsd?: number;
       monthlyQuotaUsd?: number;
     },

@@ -8,6 +8,45 @@ import { authenticateRequest, getAuth, iso, mapUserRow, requireAdmin, type DbUse
 import { decryptSecret, encryptSecret, hashPassword, maskSecretHint, randomId, sha256Hex } from '../security.js';
 import { DEFAULT_MODELS, writeAudit } from '../db.js';
 
+export async function fetchModelsFromRelay(relayBaseUrl: string, relayKey: string): Promise<AllowedModelSpec[]> {
+  const cleanUrl = relayBaseUrl.trim().replace(/\/+$/, '');
+  const modelsUrl = cleanUrl.endsWith('/models') ? cleanUrl : `${cleanUrl}/models`;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 10_000);
+  try {
+    const res = await fetch(modelsUrl, {
+      method: 'GET',
+      headers: {
+        Authorization: `Bearer ${relayKey}`,
+        Accept: 'application/json',
+      },
+      signal: ctrl.signal,
+    });
+    if (!res.ok) {
+      throw new Error(`中转站 /models 返回 HTTP ${res.status}`);
+    }
+    const body = (await res.json()) as { data?: Array<{ id?: string; name?: string }> };
+    const list = Array.isArray(body?.data) ? body.data : [];
+    const seen = new Set<string>();
+    const models: AllowedModelSpec[] = [];
+    for (const item of list) {
+      const id = String(item?.id || '').trim();
+      if (!id || seen.has(id)) continue;
+      seen.add(id);
+      models.push({
+        id,
+        displayName: String(item?.name || id),
+        input: ['text'],
+        reasoning: /reasoner|r1|o1|o3|o4|thinking/i.test(id),
+      });
+    }
+    models.sort((a, b) => a.id.localeCompare(b.id));
+    return models;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export function registerAdminRoutes(app: FastifyInstance, pool: DbPool, config: HubConfig): void {
   app.get('/api/v1/admin/overview', { preHandler: requireAdmin(pool, config) }, async (_req, reply) => {
     const since24h = new Date(Date.now() - 24 * 60 * 60 * 1000);
@@ -149,7 +188,14 @@ export function registerAdminRoutes(app: FastifyInstance, pool: DbPool, config: 
 
     const relayKey = String(body.relayKey || '').trim();
     const relayBaseUrl = String(body.relayBaseUrl || config.defaultRelayBaseUrl).trim().replace(/\/+$/, '');
-    const models = Array.isArray(body.allowedModels) && body.allowedModels.length > 0 ? body.allowedModels : DEFAULT_MODELS;
+    let models: AllowedModelSpec[] = Array.isArray(body.allowedModels) ? body.allowedModels : [];
+    if (models.length === 0 && relayKey) {
+      try {
+        models = await fetchModelsFromRelay(relayBaseUrl, relayKey);
+      } catch {
+        models = [];
+      }
+    }
 
     await pool.query(
       `INSERT INTO user_relay_bindings (user_id, relay_base_url, relay_key_encrypted, key_hint, api_protocol, allowed_models, daily_quota_usd, monthly_quota_usd)
@@ -227,6 +273,38 @@ export function registerAdminRoutes(app: FastifyInstance, pool: DbPool, config: 
     return reply.send({ ok: true });
   });
 
+  // Live-fetch available model list from relay station server-side (supports saved userId key without exposing plaintext)
+  app.post<{ Body: { relayBaseUrl?: string; relayKey?: string; userId?: string } }>(
+    '/api/v1/admin/relay/fetch-models',
+    { preHandler: requireAdmin(pool, config) },
+    async (req, reply) => {
+      let baseUrl = String(req.body?.relayBaseUrl || '').trim();
+      let key = String(req.body?.relayKey || '').trim();
+      if (req.body?.userId && (!key || !baseUrl)) {
+        const res = await pool.query<{ relay_base_url: string; relay_key_encrypted: string }>(
+          'SELECT relay_base_url, relay_key_encrypted FROM user_relay_bindings WHERE user_id = $1',
+          [req.body.userId],
+        );
+        const row = res.rows[0];
+        if (row) {
+          if (!baseUrl) baseUrl = row.relay_base_url;
+          if (!key && row.relay_key_encrypted) {
+            key = decryptSecret(row.relay_key_encrypted, config.masterKey);
+          }
+        }
+      }
+      if (!baseUrl || !key) {
+        return reply.code(400).send({ error: 'MISSING_RELAY', message: '请先填写中转站地址和 Key（或先保存过 Key）再拉取模型' });
+      }
+      try {
+        const models = await fetchModelsFromRelay(baseUrl, key);
+        return reply.send({ models, count: models.length });
+      } catch (err) {
+        return reply.code(502).send({ error: 'FETCH_MODELS_FAILED', message: `拉取中转站模型失败：${(err as Error).message}` });
+      }
+    },
+  );
+
   app.put<{
     Params: { id: string };
     Body: {
@@ -234,6 +312,7 @@ export function registerAdminRoutes(app: FastifyInstance, pool: DbPool, config: 
       relayKey?: string;
       apiProtocol?: 'openai-completions' | 'openai-responses';
       allowedModels?: AllowedModelSpec[];
+      autoSyncAllModels?: boolean;
       dailyQuotaUsd?: number;
       monthlyQuotaUsd?: number;
     };
@@ -248,13 +327,20 @@ export function registerAdminRoutes(app: FastifyInstance, pool: DbPool, config: 
     const current = curRes.rows[0];
 
     const b = req.body || {};
+    const cleanUrl = String(b.relayBaseUrl || config.defaultRelayBaseUrl).trim().replace(/\/+$/, '');
     const cleanKey = (b.relayKey || '').trim();
     const encryptedKey = cleanKey ? encryptSecret(cleanKey, config.masterKey) : current?.relay_key_encrypted || '';
     const keyHint = cleanKey ? maskSecretHint(cleanKey) : current?.key_hint || '';
-    const models =
-      Array.isArray(b.allowedModels) && b.allowedModels.length > 0
-        ? b.allowedModels
-        : current?.allowed_models || DEFAULT_MODELS;
+
+    // When autoSyncAllModels is true (or empty array passed), store [] so bootstrap & /llm/v1/models always fetch live from relay!
+    let models: AllowedModelSpec[];
+    if (b.autoSyncAllModels) {
+      models = [];
+    } else if (Array.isArray(b.allowedModels)) {
+      models = b.allowedModels;
+    } else {
+      models = current?.allowed_models || [];
+    }
 
     await pool.query(
       `INSERT INTO user_relay_bindings (user_id, relay_base_url, relay_key_encrypted, key_hint, api_protocol, allowed_models, daily_quota_usd, monthly_quota_usd, updated_at)
@@ -270,7 +356,7 @@ export function registerAdminRoutes(app: FastifyInstance, pool: DbPool, config: 
          updated_at = NOW()`,
       [
         req.params.id,
-        String(b.relayBaseUrl || config.defaultRelayBaseUrl).trim().replace(/\/+$/, ''),
+        cleanUrl,
         encryptedKey,
         keyHint,
         b.apiProtocol === 'openai-responses' ? 'openai-responses' : 'openai-completions',
@@ -280,7 +366,7 @@ export function registerAdminRoutes(app: FastifyInstance, pool: DbPool, config: 
       ],
     );
 
-    return reply.send({ ok: true, keyHint });
+    return reply.send({ ok: true, keyHint, modelCount: models.length });
   });
 
   app.get('/api/v1/admin/sessions', { preHandler: requireAdmin(pool, config) }, async (_req, reply) => {
