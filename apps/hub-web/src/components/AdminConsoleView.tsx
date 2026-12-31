@@ -1,19 +1,26 @@
 import React, { useEffect, useState } from 'react';
 import {
   Activity,
+  CheckCircle2,
+  Eye,
   KeyRound,
   Laptop,
   PackageCheck,
   Plus,
   RefreshCw,
   RotateCcw,
+  ShieldAlert,
   ShieldBan,
   ShieldCheck,
+  Sparkles,
+  Trash2,
   Users,
   X,
 } from 'lucide-react';
 import type {
   AllowedModelSpec,
+  AssetSummary,
+  AssetVisibility,
   AuditLogRecord,
   RelayBindingSummary,
   ReleaseChannel,
@@ -24,7 +31,7 @@ import type {
 import { api } from '../api';
 import { LiquidGlassSurface } from './LiquidGlass';
 
-type AdminTab = 'users' | 'sessions' | 'releases' | 'audit';
+type AdminTab = 'users' | 'assets' | 'sessions' | 'releases' | 'audit';
 
 const RelayModelPicker: React.FC<{
   autoSyncAll: boolean;
@@ -163,9 +170,17 @@ export const AdminConsoleView: React.FC<{
     assetsTotal: number;
     assetsPrivate: number;
     assetsUnverified: number;
+    assetsPendingReview: number;
     llmCalls24h: number;
     mcpCalls24h: number;
     spend24hUsd: number;
+  } | null>(null);
+
+  const [adminAssets, setAdminAssets] = useState<AssetSummary[]>([]);
+  const [assetFilter, setAssetFilter] = useState<'all' | 'pending' | 'official' | 'team' | 'private'>('all');
+  const [previewAsset, setPreviewAsset] = useState<{
+    asset: AssetSummary;
+    contentPreview: string | null;
   } | null>(null);
 
   const [users, setUsers] = useState<Array<{ user: UserProfile; activeSessions: number; relayBinding: RelayBindingSummary }>>([]);
@@ -229,6 +244,7 @@ export const AdminConsoleView: React.FC<{
       const [ov, uRes] = await Promise.all([api.adminOverview(), api.adminUsers()]);
       setOverview(ov);
       setUsers(uRes.users);
+      if (tab === 'assets') setAdminAssets((await api.listAssets()).assets);
       if (tab === 'sessions') setSessions((await api.adminSessions()).sessions);
       if (tab === 'releases') setReleases((await api.adminReleases()).releases);
       if (tab === 'audit') setLogs((await api.adminAudit()).logs);
@@ -405,6 +421,52 @@ export const AdminConsoleView: React.FC<{
     }
   };
 
+  const handleAdminReviewAsset = async (
+    asset: AssetSummary,
+    action: 'approve_team' | 'approve_official' | 'reject' | 'delist',
+  ) => {
+    try {
+      if (action === 'approve_team') {
+        await api.reviewAsset(asset.id, { visibility: 'team', trustLevel: 'verified', reviewStatus: 'approved', reviewNote: '' });
+        onNotify(`已审核通过「${asset.name}」并上架到团队云端市场`);
+      } else if (action === 'approve_official') {
+        await api.reviewAsset(asset.id, { visibility: 'official', trustLevel: 'verified', reviewStatus: 'approved', reviewNote: '' });
+        onNotify(`已审核通过「${asset.name}」并设为官方全员自动安装`);
+      } else if (action === 'reject') {
+        const note = window.prompt(`请输入驳回「${asset.name}」的原因（可选）：`) ?? '';
+        await api.reviewAsset(asset.id, { visibility: 'private', trustLevel: 'unverified', reviewStatus: 'rejected', reviewNote: note });
+        onNotify(`已驳回「${asset.name}」的上架申请`);
+      } else if (action === 'delist') {
+        await api.reviewAsset(asset.id, { visibility: 'private', reviewStatus: 'none' });
+        onNotify(`已将「${asset.name}」从云端市场下架`);
+      }
+      await loadAll();
+    } catch (err) {
+      onNotify((err as Error).message, true);
+    }
+  };
+
+  const handlePreviewAdminAsset = async (id: string) => {
+    try {
+      const detail = await api.getAssetDetail(id);
+      setPreviewAsset({ asset: detail.asset, contentPreview: detail.contentPreview });
+    } catch (err) {
+      onNotify((err as Error).message, true);
+    }
+  };
+
+  const handleDeleteAdminAsset = async (asset: AssetSummary) => {
+    if (!window.confirm(`确定永久删除「${asset.name}」吗？`)) return;
+    try {
+      await api.deleteAsset(asset.id);
+      onNotify(`已删除「${asset.name}」`);
+      setPreviewAsset(null);
+      await loadAll();
+    } catch (err) {
+      onNotify((err as Error).message, true);
+    }
+  };
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
       {/* KPI Cards */}
@@ -412,7 +474,7 @@ export const AdminConsoleView: React.FC<{
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 14 }}>
           {[
             { label: '活跃员工账号', val: `${overview.usersActive} / ${overview.usersTotal}`, sub: `在线设备 ${overview.sessionsActive} 台` },
-            { label: '云端能力资产', val: overview.assetsTotal, sub: `私有 ${overview.assetsPrivate} · 待审核 ${overview.assetsUnverified}` },
+            { label: '云端能力资产', val: overview.assetsTotal, sub: `待审核上架 ${overview.assetsPendingReview} · 私有 ${overview.assetsPrivate}` },
             { label: '24h 防泄露模型调用', val: overview.llmCalls24h, sub: `估算消耗 $${overview.spend24hUsd.toFixed(3)}` },
             { label: '24h 云端 MCP 调用', val: overview.mcpCalls24h, sub: '凭证全程云端托管' },
           ].map((kpi) => (
@@ -429,10 +491,11 @@ export const AdminConsoleView: React.FC<{
       <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           {[
-            { id: 'users' as AdminTab, label: '账号与中转站 Key', icon: <Users size={14} /> },
-            { id: 'sessions' as AdminTab, label: '在线设备会话', icon: <Laptop size={14} /> },
-            { id: 'releases' as AdminTab, label: 'DSH 内核增量发版', icon: <PackageCheck size={14} /> },
-            { id: 'audit' as AdminTab, label: '安全审计日志', icon: <Activity size={14} /> },
+            { id: 'users' as AdminTab, label: '账号与中转站 Key', icon: <Users size={14} />, badge: 0 },
+            { id: 'assets' as AdminTab, label: '能力审核与云端上架', icon: <Sparkles size={14} />, badge: overview?.assetsPendingReview || 0 },
+            { id: 'sessions' as AdminTab, label: '在线设备会话', icon: <Laptop size={14} />, badge: 0 },
+            { id: 'releases' as AdminTab, label: 'DSH 内核增量发版', icon: <PackageCheck size={14} />, badge: 0 },
+            { id: 'audit' as AdminTab, label: '安全审计日志', icon: <Activity size={14} />, badge: 0 },
           ].map((t) => (
             <button
               key={t.id}
@@ -440,6 +503,21 @@ export const AdminConsoleView: React.FC<{
               onClick={() => setTab(t.id)}
             >
               {t.icon} {t.label}
+              {t.badge > 0 && (
+                <span
+                  style={{
+                    marginLeft: 4,
+                    padding: '1px 7px',
+                    borderRadius: 999,
+                    fontSize: 11,
+                    fontWeight: 800,
+                    background: tab === t.id ? '#fff' : '#82151F',
+                    color: tab === t.id ? '#82151F' : '#fff',
+                  }}
+                >
+                  {t.badge}
+                </span>
+              )}
             </button>
           ))}
         </div>
@@ -551,6 +629,186 @@ export const AdminConsoleView: React.FC<{
           </table>
         </LiquidGlassSurface>
       )}
+
+      {/* Admin Skill / MCP Review & Cloud Management Tab */}
+      {tab === 'assets' && (() => {
+        const pendingList = adminAssets.filter((a) => a.reviewStatus === 'pending' || (a.visibility === 'private' && a.trustLevel === 'unverified'));
+        const filteredList = adminAssets.filter((a) => {
+          if (assetFilter === 'all') return true;
+          if (assetFilter === 'pending') return a.reviewStatus === 'pending' || a.trustLevel === 'unverified';
+          return a.visibility === assetFilter;
+        });
+        const typeLabel = (t: string) =>
+          t === 'skill' ? 'Skill' : t === 'mcp_remote' ? '云端 MCP' : t === 'mcp_local' ? '本地 MCP' : 'Windows CLI';
+        const visLabel = (v: AssetVisibility) =>
+          v === 'official' ? '官方全员必装' : v === 'team' ? '团队市场已上架' : '员工私有';
+
+        return (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+            {/* Pending Review Queue */}
+            <LiquidGlassSurface role="card" padding="20px">
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <ShieldAlert size={18} color="#82151F" />
+                  <h4 style={{ margin: 0, fontSize: 16, color: '#82151F' }}>
+                    待审核员工上传（审核通过即上架云端，员工客户端自动安装）
+                  </h4>
+                </div>
+                <span className="hanton-badge hanton-badge--warn">待处理 {pendingList.length} 项</span>
+              </div>
+
+              {pendingList.length === 0 ? (
+                <div style={{ fontSize: 13, color: 'var(--ink-muted)', padding: '12px 0' }}>
+                  当前没有待审核的员工 Skill / MCP 上传。员工在市场上传并提交审核后，将自动出现在这里。
+                </div>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  {pendingList.map((a) => (
+                    <div
+                      key={a.id}
+                      style={{
+                        padding: '14px 16px',
+                        borderRadius: 16,
+                        background: 'rgba(255,255,255,0.68)',
+                        border: '1px solid rgba(130,21,31,0.14)',
+                        display: 'flex',
+                        flexWrap: 'wrap',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 12,
+                      }}
+                    >
+                      <div style={{ minWidth: 240, flex: 1 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                          <span className="hanton-badge hanton-badge--official">{typeLabel(a.type)}</span>
+                          <strong style={{ fontSize: 15 }}>{a.name}</strong>
+                          <span className="hanton-code">{a.slug}</span>
+                          {a.reviewStatus === 'pending' && <span className="hanton-badge hanton-badge--warn">已申请上架</span>}
+                        </div>
+                        <div style={{ fontSize: 12.5, color: 'var(--ink-secondary)', marginTop: 4 }}>
+                          上传员工：<strong>{a.ownerName}</strong> · v{a.latestVersion} · {a.description || '无描述'}
+                        </div>
+                      </div>
+                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                        <button className="hanton-btn hanton-btn--glass" style={{ padding: '6px 12px', fontSize: 12 }} onClick={() => void handlePreviewAdminAsset(a.id)}>
+                          <Eye size={13} /> 审查内容
+                        </button>
+                        <button
+                          className="hanton-btn hanton-btn--primary"
+                          style={{ padding: '6px 12px', fontSize: 12 }}
+                          onClick={() => void handleAdminReviewAsset(a, 'approve_team')}
+                        >
+                          <CheckCircle2 size={13} /> 通过并上架团队市场
+                        </button>
+                        <button
+                          className="hanton-btn hanton-btn--glass"
+                          style={{ padding: '6px 12px', fontSize: 12, borderColor: '#82151F', color: '#82151F' }}
+                          onClick={() => void handleAdminReviewAsset(a, 'approve_official')}
+                        >
+                          通过并全员自动安装
+                        </button>
+                        <button
+                          className="hanton-btn hanton-btn--danger"
+                          style={{ padding: '6px 10px', fontSize: 12 }}
+                          onClick={() => void handleAdminReviewAsset(a, 'reject')}
+                        >
+                          驳回
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </LiquidGlassSurface>
+
+            {/* All Cloud Assets Management Table */}
+            <LiquidGlassSurface role="card" padding="18px 20px" style={{ overflowX: 'auto' }}>
+              <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginBottom: 14 }}>
+                <h4 style={{ margin: 0, fontSize: 15.5, color: '#82151F' }}>云端 Skill / MCP / CLI 全量管理</h4>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  {[
+                    { id: 'all' as const, label: `全部 (${adminAssets.length})` },
+                    { id: 'official' as const, label: '官方全员必装' },
+                    { id: 'team' as const, label: '团队市场' },
+                    { id: 'private' as const, label: '员工私有' },
+                    { id: 'pending' as const, label: '待审核' },
+                  ].map((f) => (
+                    <button
+                      key={f.id}
+                      className={`hanton-btn ${assetFilter === f.id ? 'hanton-btn--primary' : 'hanton-btn--glass'}`}
+                      style={{ padding: '5px 12px', fontSize: 12 }}
+                      onClick={() => setAssetFilter(f.id)}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <table className="hanton-table">
+                <thead>
+                  <tr>
+                    <th>能力名称 / 标识</th>
+                    <th>类型</th>
+                    <th>上传人</th>
+                    <th>当前状态</th>
+                    <th>云端管理操作</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredList.map((a) => (
+                    <tr key={a.id}>
+                      <td>
+                        <div style={{ fontWeight: 700 }}>{a.name}</div>
+                        <div style={{ fontSize: 11.5, color: 'var(--ink-muted)', marginTop: 2 }}>
+                          <span className="hanton-code">{a.slug}</span> · v{a.latestVersion}
+                        </div>
+                      </td>
+                      <td>
+                        <span className="hanton-badge hanton-badge--private">{typeLabel(a.type)}</span>
+                      </td>
+                      <td>{a.ownerName}</td>
+                      <td>
+                        <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+                          <span className={`hanton-badge ${a.visibility === 'official' ? 'hanton-badge--official' : a.visibility === 'team' ? 'hanton-badge--team' : 'hanton-badge--private'}`}>
+                            {visLabel(a.visibility)}
+                          </span>
+                          {a.reviewStatus === 'pending' && <span className="hanton-badge hanton-badge--warn">待审核</span>}
+                        </div>
+                      </td>
+                      <td>
+                        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                          <button className="hanton-btn hanton-btn--glass" style={{ padding: '5px 10px', fontSize: 11.5 }} onClick={() => void handlePreviewAdminAsset(a.id)}>
+                            <Eye size={12} /> 查看
+                          </button>
+                          {a.visibility !== 'official' && (
+                            <button className="hanton-btn hanton-btn--primary" style={{ padding: '5px 10px', fontSize: 11.5 }} onClick={() => void handleAdminReviewAsset(a, 'approve_official')}>
+                              全员自动安装
+                            </button>
+                          )}
+                          {a.visibility !== 'team' && (
+                            <button className="hanton-btn hanton-btn--glass" style={{ padding: '5px 10px', fontSize: 11.5 }} onClick={() => void handleAdminReviewAsset(a, 'approve_team')}>
+                              上架团队市场
+                            </button>
+                          )}
+                          {a.visibility !== 'private' && (
+                            <button className="hanton-btn hanton-btn--glass" style={{ padding: '5px 10px', fontSize: 11.5 }} onClick={() => void handleAdminReviewAsset(a, 'delist')}>
+                              下架
+                            </button>
+                          )}
+                          <button className="hanton-btn hanton-btn--danger" style={{ padding: '5px 9px', fontSize: 11.5 }} onClick={() => void handleDeleteAdminAsset(a)}>
+                            <Trash2 size={12} />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </LiquidGlassSurface>
+          </div>
+        );
+      })()}
 
       {/* Active Sessions Tab */}
       {tab === 'sessions' && (
@@ -877,6 +1135,75 @@ export const AdminConsoleView: React.FC<{
                 </button>
               </div>
             </form>
+          </LiquidGlassSurface>
+        </div>
+      )}
+      {/* Admin Asset Content Review Modal */}
+      {previewAsset && (
+        <div style={{ position: 'fixed', inset: 0, zIndex: 110, background: 'rgba(26,17,19,0.36)', backdropFilter: 'blur(8px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
+          <LiquidGlassSurface role="modal" padding="24px" style={{ width: '100%', maxWidth: 680, maxHeight: '88vh', overflowY: 'auto' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12 }}>
+              <div>
+                <h3 style={{ margin: 0, color: '#82151F' }}>审查：{previewAsset.asset.name}</h3>
+                <div style={{ fontSize: 12, color: 'var(--ink-muted)', marginTop: 3 }}>
+                  <span className="hanton-code">{previewAsset.asset.slug}</span> · 上传人：{previewAsset.asset.ownerName} · v{previewAsset.asset.latestVersion}
+                </div>
+              </div>
+              <button className="hanton-btn hanton-btn--glass" style={{ padding: 8 }} onClick={() => setPreviewAsset(null)}>
+                <X size={16} />
+              </button>
+            </div>
+            <p style={{ fontSize: 13.5, color: 'var(--ink-secondary)', marginTop: 6 }}>{previewAsset.asset.description}</p>
+            <pre
+              style={{
+                margin: '10px 0 16px',
+                padding: 14,
+                borderRadius: 14,
+                background: 'rgba(26,17,19,0.06)',
+                fontSize: 12.5,
+                lineHeight: 1.55,
+                maxHeight: 320,
+                overflow: 'auto',
+                whiteSpace: 'pre-wrap',
+              }}
+            >
+              {previewAsset.contentPreview || JSON.stringify(previewAsset.asset.latestManifest, null, 2)}
+            </pre>
+            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <button
+                  className="hanton-btn hanton-btn--primary"
+                  onClick={async () => {
+                    await handleAdminReviewAsset(previewAsset.asset, 'approve_team');
+                    setPreviewAsset(null);
+                  }}
+                >
+                  <CheckCircle2 size={14} /> 通过并上架团队市场
+                </button>
+                <button
+                  className="hanton-btn hanton-btn--glass"
+                  style={{ borderColor: '#82151F', color: '#82151F' }}
+                  onClick={async () => {
+                    await handleAdminReviewAsset(previewAsset.asset, 'approve_official');
+                    setPreviewAsset(null);
+                  }}
+                >
+                  通过并全员自动安装
+                </button>
+                <button
+                  className="hanton-btn hanton-btn--danger"
+                  onClick={async () => {
+                    await handleAdminReviewAsset(previewAsset.asset, 'reject');
+                    setPreviewAsset(null);
+                  }}
+                >
+                  驳回申请
+                </button>
+              </div>
+              <button className="hanton-btn hanton-btn--danger" onClick={() => void handleDeleteAdminAsset(previewAsset.asset)}>
+                <Trash2 size={14} /> 删除
+              </button>
+            </div>
           </LiquidGlassSurface>
         </div>
       )}

@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import crypto from 'node:crypto';
+import { execFileSync } from 'node:child_process';
 import yaml from 'js-yaml';
 import type {
   BootstrapAssetItem,
@@ -17,7 +18,7 @@ export interface SyncOptions {
   dshHome?: string;
   profileName?: string;
   platform?: string;
-  /** Unverified executable assets (CLI / scripted skills) require explicit user approval before local install */
+  /** Unverified executable assets uploaded by other users require explicit approval before local install */
   approvedUnverifiedSlugs?: string[];
 }
 
@@ -27,11 +28,18 @@ export interface SyncReport {
   remoteMcpCount: number;
   localMcpCount: number;
   cliInstalledCount: number;
+  patchChanged: boolean;
   pendingApprovalAssets: Array<{ id: string; slug: string; name: string; type: string; ownerName: string }>;
   bootstrap: ClientBootstrapResponse;
 }
 
-function sha256(buf: Buffer): string {
+interface SyncStateDisk {
+  hashes: Record<string, string>;
+  managedSkills: string[];
+  managedCliFiles: string[];
+}
+
+function sha256(buf: Buffer | string): string {
   return crypto.createHash('sha256').update(buf).digest('hex');
 }
 
@@ -60,6 +68,118 @@ export function approveUnverifiedAsset(slug: string, dshHome?: string): void {
   set.add(slug);
   fs.mkdirSync(home, { recursive: true });
   fs.writeFileSync(file, JSON.stringify([...set], null, 2), 'utf8');
+}
+
+function loadSyncState(cacheMetaPath: string): SyncStateDisk {
+  if (!fs.existsSync(cacheMetaPath)) {
+    return { hashes: {}, managedSkills: [], managedCliFiles: [] };
+  }
+  try {
+    const raw = JSON.parse(fs.readFileSync(cacheMetaPath, 'utf8')) as Partial<SyncStateDisk> & Record<string, unknown>;
+    if (raw.hashes && typeof raw.hashes === 'object') {
+      return {
+        hashes: raw.hashes,
+        managedSkills: Array.isArray(raw.managedSkills) ? raw.managedSkills : [],
+        managedCliFiles: Array.isArray(raw.managedCliFiles) ? raw.managedCliFiles : [],
+      };
+    }
+    // Migrate legacy flat hash map
+    const legacyHashes: Record<string, string> = {};
+    for (const [k, v] of Object.entries(raw)) {
+      if (typeof v === 'string') legacyHashes[k] = v;
+    }
+    return { hashes: legacyHashes, managedSkills: [], managedCliFiles: [] };
+  } catch {
+    return { hashes: {}, managedSkills: [], managedCliFiles: [] };
+  }
+}
+
+/**
+ * Ensures SKILL.md always has valid YAML frontmatter (`name` + `description`)
+ * so @deepseek-ai/dsh-skill-filesystem immediately discovers and mounts it.
+ */
+function ensureSkillFrontmatter(markdown: string, slug: string, name: string, description: string): string {
+  const trimmed = markdown.trimStart();
+  if (trimmed.startsWith('---')) {
+    const endIdx = trimmed.indexOf('\n---', 3);
+    if (endIdx !== -1) {
+      const fm = trimmed.slice(3, endIdx);
+      const hasName = /^\s*name\s*:/m.test(fm);
+      const hasDesc = /^\s*description\s*:/m.test(fm);
+      if (hasName && hasDesc) return markdown;
+      const safeName = slug.replace(/[^a-z0-9-_]/gi, '-').toLowerCase();
+      const safeDesc = (description || name || slug).replace(/[\r\n]+/g, ' ').replace(/"/g, '\\"');
+      const patchedFm =
+        `${fm.trimEnd()}\n` +
+        (!hasName ? `name: ${safeName}\n` : '') +
+        (!hasDesc ? `description: "${safeDesc}"\n` : '');
+      return `---\n${patchedFm}---${trimmed.slice(endIdx + 4)}`;
+    }
+  }
+  const safeName = slug.replace(/[^a-z0-9-_]/gi, '-').toLowerCase();
+  const safeDesc = (description || name || slug).replace(/[\r\n]+/g, ' ').replace(/"/g, '\\"');
+  return `---\nname: ${safeName}\ndescription: "${safeDesc}"\n---\n\n${markdown}`;
+}
+
+/**
+ * Extracts a .zip skill bundle directly into skillDir and hoists single-folder wrappers
+ * so SKILL.md always sits directly at $DSH_HOME/skills/<slug>/SKILL.md.
+ */
+function extractSkillZip(zipBuf: Buffer, skillDir: string, item: BootstrapAssetItem): void {
+  const tmpDir = `${skillDir}.__tmp_${Date.now()}`;
+  const zipPath = path.join(tmpDir, 'bundle.zip');
+  fs.rmSync(tmpDir, { recursive: true, force: true });
+  fs.mkdirSync(tmpDir, { recursive: true });
+  fs.writeFileSync(zipPath, zipBuf);
+
+  try {
+    execFileSync('tar', ['-xf', zipPath, '-C', tmpDir], { stdio: 'ignore', windowsHide: true });
+  } finally {
+    fs.rmSync(zipPath, { force: true });
+  }
+
+  // If archive contained a single top-level directory (e.g. my-skill/SKILL.md), hoist it
+  const entries = fs.readdirSync(tmpDir).filter((e) => e !== '__MACOSX' && !e.startsWith('.DS_Store'));
+  let sourceRoot = tmpDir;
+  if (entries.length === 1) {
+    const onlyPath = path.join(tmpDir, entries[0]);
+    if (fs.statSync(onlyPath).isDirectory()) {
+      sourceRoot = onlyPath;
+    }
+  }
+
+  fs.rmSync(skillDir, { recursive: true, force: true });
+  fs.mkdirSync(skillDir, { recursive: true });
+  fs.cpSync(sourceRoot, skillDir, { recursive: true });
+  fs.rmSync(tmpDir, { recursive: true, force: true });
+
+  // Normalize SKILL.md casing/frontmatter if present
+  const directSkillMd = path.join(skillDir, 'SKILL.md');
+  if (!fs.existsSync(directSkillMd)) {
+    const fallbackMd = fs.readdirSync(skillDir).find((f) => f.toLowerCase() === 'skill.md' || f.toLowerCase().endsWith('.md'));
+    if (fallbackMd) {
+      const content = fs.readFileSync(path.join(skillDir, fallbackMd), 'utf8');
+      fs.writeFileSync(directSkillMd, ensureSkillFrontmatter(content, item.slug, item.name, item.description), 'utf8');
+    }
+  } else {
+    const content = fs.readFileSync(directSkillMd, 'utf8');
+    fs.writeFileSync(directSkillMd, ensureSkillFrontmatter(content, item.slug, item.name, item.description), 'utf8');
+  }
+}
+
+/**
+ * Generates a unique DSH-compliant MCP serverName matching /^[A-Za-z0-9_-]{1,32}$/.
+ */
+function makeMcpServerName(slug: string, used: Set<string>): string {
+  const base = slug.replace(/[^A-Za-z0-9_-]/g, '_').replace(/^_+/, '') || 'hanton_mcp';
+  let candidate = base.slice(0, 32);
+  let i = 2;
+  while (used.has(candidate)) {
+    const suffix = `_${i++}`;
+    candidate = `${base.slice(0, 32 - suffix.length)}${suffix}`;
+  }
+  used.add(candidate);
+  return candidate;
 }
 
 /**
@@ -108,11 +228,13 @@ async function downloadAndVerify(url: string, accessToken: string, expectedSha25
 }
 
 /**
- * Full incremental synchronization from Cloud Hub to local Windows/macOS ~/.hanton-ai workspace:
+ * Full incremental synchronization & auto-installation from Cloud Hub to local ~/.hanton-ai:
  * 1. Writes Zero-Secret settings.yaml pointing to /llm/v1
- * 2. Incrementally downloads & SHA-256 verifies Skills into ~/.hanton-ai/skills/<slug>/SKILL.md
- * 3. Downloads & SHA-256 verifies approved Windows CLI tools into ~/.hanton-ai/team-bin/
- * 4. Writes managed MCP entries into ~/.hanton-ai/profiles/<profile>/cordis.patch.yml (triggers DSH HMR)
+ * 2. Auto-installs & unpacks Skills into $DSH_HOME/skills/<slug>/SKILL.md (live Chokidar discovery by DSH!)
+ * 3. Auto-installs Windows CLIs into $DSH_HOME/team-bin/ (injected into DSH child PATH)
+ * 4. Patches native @deepseek-ai/dsh-mcp-manager (id: mcp-manager) in $DSH_HOME/cordis.patch.yml
+ *    so Remote & Local MCP servers auto-connect & expose all tools immediately inside DSH!
+ * 5. Automatically prunes removed/unsubscribed Hub-managed skills & CLIs
  */
 export async function syncHantonHub(opts: SyncOptions): Promise<SyncReport> {
   const hantonHome = resolveHantonHome(opts.dshHome);
@@ -143,15 +265,10 @@ export async function syncHantonHub(opts: SyncOptions): Promise<SyncReport> {
   fs.mkdirSync(skillsRoot, { recursive: true });
   fs.mkdirSync(teamBinDir, { recursive: true });
 
-  let prevHashes: Record<string, string> = {};
-  if (fs.existsSync(cacheMetaPath)) {
-    try {
-      prevHashes = JSON.parse(fs.readFileSync(cacheMetaPath, 'utf8')) as Record<string, string>;
-    } catch {
-      prevHashes = {};
-    }
-  }
+  const prevState = loadSyncState(cacheMetaPath);
   const nextHashes: Record<string, string> = {};
+  const nextManagedSkills: string[] = [];
+  const nextManagedCliFiles: string[] = [];
   const pendingApprovalAssets: SyncReport['pendingApprovalAssets'] = [];
 
   let skillsCount = 0;
@@ -160,8 +277,14 @@ export async function syncHantonHub(opts: SyncOptions): Promise<SyncReport> {
   const localMcps: BootstrapAssetItem[] = [];
 
   for (const item of bootstrap.assets) {
-    // Safety boundary: never silently install unverified executable scripts/CLIs onto employee/admin PCs
-    const needsApproval = item.trustLevel !== 'verified' && (item.hasScripts || item.type === 'cli' || item.type === 'mcp_local');
+    // Admin-verified assets AND the employee's own uploaded assets auto-install with zero friction.
+    // Only unverified executable assets authored by *someone else* ask for local confirmation.
+    const isOwnAsset = Boolean(item.ownerId && item.ownerId === bootstrap.user.id);
+    const needsApproval =
+      item.trustLevel !== 'verified' &&
+      !isOwnAsset &&
+      (item.hasScripts || item.type === 'cli' || item.type === 'mcp_local');
+
     if (needsApproval && !approvedSet.has(item.slug)) {
       pendingApprovalAssets.push({
         id: item.id,
@@ -176,22 +299,26 @@ export async function syncHantonHub(opts: SyncOptions): Promise<SyncReport> {
     if (item.type === 'skill') {
       const skillDir = path.join(skillsRoot, item.slug);
       const skillFile = path.join(skillDir, 'SKILL.md');
-      fs.mkdirSync(skillDir, { recursive: true });
-
       const manifest = item.manifest as SkillManifest;
-      if (prevHashes[item.slug] !== item.sha256 || !fs.existsSync(skillFile)) {
+
+      if (prevState.hashes[item.slug] !== item.sha256 || !fs.existsSync(skillFile)) {
         if (item.downloadUrl) {
           const buf = await downloadAndVerify(item.downloadUrl, opts.accessToken, item.sha256);
           if ((manifest.entryFile || '').toLowerCase().endsWith('.zip')) {
-            fs.writeFileSync(path.join(skillDir, 'bundle.zip'), buf);
+            extractSkillZip(buf, skillDir, item);
           } else {
-            fs.writeFileSync(skillFile, buf);
+            fs.mkdirSync(skillDir, { recursive: true });
+            const text = ensureSkillFrontmatter(buf.toString('utf8'), item.slug, item.name, item.description);
+            fs.writeFileSync(skillFile, text, 'utf8');
           }
         } else if (manifest.skillMarkdown) {
-          fs.writeFileSync(skillFile, manifest.skillMarkdown, 'utf8');
+          fs.mkdirSync(skillDir, { recursive: true });
+          const text = ensureSkillFrontmatter(manifest.skillMarkdown, item.slug, item.name, item.description);
+          fs.writeFileSync(skillFile, text, 'utf8');
         }
       }
       nextHashes[item.slug] = item.sha256;
+      nextManagedSkills.push(item.slug);
       skillsCount++;
     } else if (item.type === 'mcp_remote') {
       remoteMcps.push(item);
@@ -201,8 +328,9 @@ export async function syncHantonHub(opts: SyncOptions): Promise<SyncReport> {
       const manifest = item.manifest as CliManifest;
       const platSpec = manifest.platforms?.['win32-x64'] || manifest.platforms?.[platform] || Object.values(manifest.platforms || {})[0];
       if (platSpec && item.downloadUrl) {
-        const targetFile = path.join(teamBinDir, platSpec.filename || `${manifest.commandName || item.slug}.cmd`);
-        if (prevHashes[item.slug] !== item.sha256 || !fs.existsSync(targetFile)) {
+        const filename = platSpec.filename || `${manifest.commandName || item.slug}.cmd`;
+        const targetFile = path.join(teamBinDir, filename);
+        if (prevState.hashes[item.slug] !== item.sha256 || !fs.existsSync(targetFile)) {
           const buf = await downloadAndVerify(item.downloadUrl, opts.accessToken, item.sha256);
           fs.writeFileSync(targetFile, buf);
           if (process.platform !== 'win32') {
@@ -210,16 +338,31 @@ export async function syncHantonHub(opts: SyncOptions): Promise<SyncReport> {
           }
         }
         nextHashes[item.slug] = item.sha256;
+        nextManagedCliFiles.push(filename);
         cliInstalledCount++;
       }
     }
   }
 
-  // Write home-level $DSH_HOME/cordis.patch.yml:
+  // Prune previously Hub-managed skills/CLIs that were unsubscribed or delisted (preserves user-created local skills)
+  const activeSkillSet = new Set(nextManagedSkills);
+  for (const oldSlug of prevState.managedSkills) {
+    if (!activeSkillSet.has(oldSlug)) {
+      fs.rmSync(path.join(skillsRoot, oldSlug), { recursive: true, force: true });
+    }
+  }
+  const activeCliSet = new Set(nextManagedCliFiles);
+  for (const oldCli of prevState.managedCliFiles) {
+    if (!activeCliSet.has(oldCli)) {
+      fs.rmSync(path.join(teamBinDir, oldCli), { force: true });
+    }
+  }
+
+  // Build home-level $DSH_HOME/cordis.patch.yml:
   // 1) Mount Zero-Secret Hanton Cloud LLM provider via @deepseek-ai/dsh-llm-pi-ai/provider
-  // 2) Pre-select user's first allowed cloud model on agent-default-model (no "请选择模型" prompt!)
-  // 3) Disable upstream DeepSeek official account login row
-  // 4) Mount all subscribed Remote & Local MCP servers (triggers DSH native HMR)
+  // 2) Patch native `mcp-manager` (@deepseek-ai/dsh-mcp-manager) with all active Remote & Local MCP servers
+  // 3) Pre-select user's first allowed cloud model on `agent-default-model` (eliminates "请选择模型")
+  // 4) Disable upstream `llm-deepseek-account`
   const patchInserts: Array<Record<string, unknown>> = [
     {
       id: 'hanton-cloud-provider',
@@ -239,40 +382,47 @@ export async function syncHantonHub(opts: SyncOptions): Promise<SyncReport> {
     },
   ];
 
+  const usedMcpNames = new Set<string>();
+  const mcpServers: Record<string, Record<string, unknown>> = {};
+
   for (const mcp of remoteMcps) {
     if (!mcp.mcpGatewayUrl) continue;
-    patchInserts.push({
-      id: `hanton-mcp-${mcp.slug}`,
-      name: '@deepseek-ai/dsh-mcp-client',
-      config: {
-        serverName: mcp.slug.replace(/[^a-zA-Z0-9_-]/g, '_'),
-        transport: 'streamable-http',
-        url: mcp.mcpGatewayUrl,
-        headers: {
-          Authorization: `Bearer ${opts.accessToken}`,
-        },
-        failOnStartupError: false,
-        toolCallTimeoutMs: 30_000,
+    const serverName = makeMcpServerName(mcp.slug, usedMcpNames);
+    mcpServers[serverName] = {
+      transport: 'streamable-http',
+      url: mcp.mcpGatewayUrl,
+      headers: {
+        Authorization: `Bearer ${opts.accessToken}`,
       },
-    });
+      enabled: true,
+      toolCallTimeoutMs: 30_000,
+      toolLoading: 'eager',
+    };
   }
 
   for (const lmcp of localMcps) {
     const manifest = lmcp.manifest as McpLocalManifest;
-    patchInserts.push({
-      id: `hanton-local-mcp-${lmcp.slug}`,
-      name: '@deepseek-ai/dsh-mcp-client',
-      config: {
-        serverName: lmcp.slug.replace(/[^a-zA-Z0-9_-]/g, '_'),
-        transport: 'stdio',
-        command: manifest.command,
-        args: manifest.args || [],
-        failOnStartupError: false,
-      },
-    });
+    if (!manifest.command) continue;
+    const serverName = makeMcpServerName(lmcp.slug, usedMcpNames);
+    mcpServers[serverName] = {
+      transport: 'stdio',
+      command: manifest.command,
+      args: Array.isArray(manifest.args) ? manifest.args : [],
+      enabled: true,
+      toolCallTimeoutMs: 30_000,
+      toolLoading: 'eager',
+    };
   }
 
   const patchDoc: Array<Record<string, unknown>> = [{ insert: patchInserts }];
+
+  patchDoc.push({
+    id: 'mcp-manager',
+    config: {
+      servers: mcpServers,
+    },
+  });
+
   const firstModel = bootstrap.llmProxy.models[0];
   if (firstModel) {
     patchDoc.push({
@@ -288,14 +438,21 @@ export async function syncHantonHub(opts: SyncOptions): Promise<SyncReport> {
     disabled: true,
   });
 
-  fs.writeFileSync(
-    path.join(hantonHome, 'cordis.patch.yml'),
-    `# Auto-managed by @hanton/dsh-team-hub\n${yaml.dump(patchDoc, { lineWidth: 120 })}`,
-    'utf8',
-  );
-  // Keep profile dir cleanly absent until DSH initializes it from web template
+  const patchPath = path.join(hantonHome, 'cordis.patch.yml');
+  const nextPatchYaml = `# Auto-managed by @hanton/dsh-team-hub\n${yaml.dump(patchDoc, { lineWidth: 120 })}`;
+  const prevPatchYaml = fs.existsSync(patchPath) ? fs.readFileSync(patchPath, 'utf8') : '';
+  const patchChanged = sha256(prevPatchYaml) !== sha256(nextPatchYaml);
+  if (patchChanged) {
+    fs.writeFileSync(patchPath, nextPatchYaml, 'utf8');
+  }
+
   void profileName;
-  fs.writeFileSync(cacheMetaPath, JSON.stringify(nextHashes, null, 2), 'utf8');
+  const nextState: SyncStateDisk = {
+    hashes: nextHashes,
+    managedSkills: nextManagedSkills,
+    managedCliFiles: nextManagedCliFiles,
+  };
+  fs.writeFileSync(cacheMetaPath, JSON.stringify(nextState, null, 2), 'utf8');
 
   return {
     syncedAt: new Date().toISOString(),
@@ -303,6 +460,7 @@ export async function syncHantonHub(opts: SyncOptions): Promise<SyncReport> {
     remoteMcpCount: remoteMcps.length,
     localMcpCount: localMcps.length,
     cliInstalledCount,
+    patchChanged,
     pendingApprovalAssets,
     bootstrap,
   };
@@ -330,7 +488,7 @@ export function apply(ctx: {
     void syncHantonHub({ hubUrl, accessToken: token })
       .then((rep) => {
         log?.info(
-          `Synced Hanton Cloud Hub: ${rep.skillsCount} skills, ${rep.remoteMcpCount} remote MCPs, ${rep.cliInstalledCount} CLIs`,
+          `Synced Hanton Cloud Hub: ${rep.skillsCount} skills, ${rep.remoteMcpCount + rep.localMcpCount} MCPs, ${rep.cliInstalledCount} CLIs`,
         );
       })
       .catch((err) => {

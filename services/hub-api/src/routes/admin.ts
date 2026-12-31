@@ -57,10 +57,11 @@ export function registerAdminRoutes(app: FastifyInstance, pool: DbPool, config: 
       pool.query<{ c: string }>(
         'SELECT COUNT(*)::text AS c FROM user_sessions WHERE revoked_at IS NULL AND expires_at > NOW()',
       ),
-      pool.query<{ total: string; priv: string; unver: string }>(
+      pool.query<{ total: string; priv: string; unver: string; pend: string }>(
         `SELECT COUNT(*)::text AS total,
                 COUNT(*) FILTER (WHERE visibility = 'private')::text AS priv,
-                COUNT(*) FILTER (WHERE trust_level = 'unverified')::text AS unver
+                COUNT(*) FILTER (WHERE trust_level = 'unverified')::text AS unver,
+                COUNT(*) FILTER (WHERE review_status = 'pending')::text AS pend
          FROM assets`,
       ),
       pool.query<{ llm: string; mcp: string; spend: string }>(
@@ -79,6 +80,7 @@ export function registerAdminRoutes(app: FastifyInstance, pool: DbPool, config: 
       assetsTotal: Number(aRes.rows[0]?.total || 0),
       assetsPrivate: Number(aRes.rows[0]?.priv || 0),
       assetsUnverified: Number(aRes.rows[0]?.unver || 0),
+      assetsPendingReview: Number(aRes.rows[0]?.pend || 0),
       llmCalls24h: Number(lRes.rows[0]?.llm || 0),
       mcpCalls24h: Number(lRes.rows[0]?.mcp || 0),
       spend24hUsd: Number(lRes.rows[0]?.spend || 0),

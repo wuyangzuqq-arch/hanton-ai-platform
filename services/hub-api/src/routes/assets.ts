@@ -3,6 +3,7 @@ import path from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import type {
   AssetManifest,
+  AssetReviewStatus,
   AssetSummary,
   AssetTrustLevel,
   AssetType,
@@ -27,6 +28,8 @@ interface AssetJoinRow {
   owner_name: string;
   visibility: AssetVisibility;
   trust_level: AssetTrustLevel;
+  review_status: AssetReviewStatus | null;
+  review_note: string | null;
   linked_skill_id: string | null;
   linked_skill_slug: string | null;
   download_count: number;
@@ -61,6 +64,8 @@ function mapAssetRow(row: AssetJoinRow): AssetSummary {
     ownerName: row.owner_name,
     visibility: row.visibility,
     trustLevel: row.trust_level,
+    reviewStatus: row.review_status || 'none',
+    reviewNote: row.review_note || '',
     linkedSkillId: row.linked_skill_id,
     linkedSkillSlug: row.linked_skill_slug,
     latestVersion: row.latest_version || '1.0.0',
@@ -85,12 +90,12 @@ function detectHasScripts(type: AssetType, filename: string, contentBuffer?: Buf
 }
 
 export function registerAssetRoutes(app: FastifyInstance, pool: DbPool, config: HubConfig): void {
-  app.get<{ Querystring: { type?: string; q?: string; visibility?: string; mine?: string } }>(
+  app.get<{ Querystring: { type?: string; q?: string; visibility?: string; mine?: string; reviewStatus?: string } }>(
     '/api/v1/assets',
     { preHandler: requireAuth(pool, config) },
     async (req, reply) => {
       const auth = getAuth(req);
-      const { type, q, visibility, mine } = req.query;
+      const { type, q, visibility, mine, reviewStatus } = req.query;
 
       const res = await pool.query<AssetJoinRow>(
         `
@@ -123,6 +128,7 @@ export function registerAssetRoutes(app: FastifyInstance, pool: DbPool, config: 
       let filtered = res.rows.filter((r) => canViewAsset(r, auth.user.id, auth.user.role));
       if (type && type !== 'all') filtered = filtered.filter((r) => r.type === type);
       if (visibility && visibility !== 'all') filtered = filtered.filter((r) => r.visibility === visibility);
+      if (reviewStatus && reviewStatus !== 'all') filtered = filtered.filter((r) => (r.review_status || 'none') === reviewStatus);
       if (mine === 'true') filtered = filtered.filter((r) => r.owner_id === auth.user.id);
       if (q && q.trim()) {
         const needle = q.trim().toLowerCase();
@@ -265,9 +271,18 @@ export function registerAssetRoutes(app: FastifyInstance, pool: DbPool, config: 
     const version = (fields.version || '1.0.0').trim();
     const changelog = (fields.changelog || '首次上传').trim();
     const requestedVis = (fields.visibility || 'private') as AssetVisibility;
-    const visibility: AssetVisibility =
-      auth.user.role === 'admin' ? requestedVis : requestedVis === 'official' ? 'team' : requestedVis;
+    const submitForReview = fields.submitForReview === 'true' || requestedVis !== 'private';
+    // Non-admin employees ALWAYS land in private until an admin approves publishing to team/official cloud market.
+    const visibility: AssetVisibility = auth.user.role === 'admin' ? requestedVis : 'private';
     const trustLevel: AssetTrustLevel = auth.user.role === 'admin' ? 'verified' : 'unverified';
+    const reviewStatus: AssetReviewStatus =
+      auth.user.role === 'admin'
+        ? visibility === 'private'
+          ? 'none'
+          : 'approved'
+        : submitForReview
+          ? 'pending'
+          : 'none';
     const linkedSkillId = fields.linkedSkillId?.trim() || null;
 
     let manifest: Record<string, unknown> = {};
@@ -349,9 +364,9 @@ export function registerAssetRoutes(app: FastifyInstance, pool: DbPool, config: 
     const versionId = randomId('ver');
 
     await pool.query(
-      `INSERT INTO assets (id, type, slug, name, description, owner_id, visibility, trust_level, linked_skill_id)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-      [assetId, type, slug, name, description, auth.user.id, visibility, trustLevel, linkedSkillId],
+      `INSERT INTO assets (id, type, slug, name, description, owner_id, visibility, trust_level, review_status, review_note, linked_skill_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, '', $10)`,
+      [assetId, type, slug, name, description, auth.user.id, visibility, trustLevel, reviewStatus, linkedSkillId],
     );
 
     await pool.query(
@@ -397,8 +412,39 @@ export function registerAssetRoutes(app: FastifyInstance, pool: DbPool, config: 
       meta: { type, version, visibility, hasScripts, sha256: digest },
     });
 
-    return reply.code(201).send({ id: assetId, slug, version, sha256: digest, visibility, trustLevel });
+    return reply.code(201).send({ id: assetId, slug, version, sha256: digest, visibility, trustLevel, reviewStatus });
   });
+
+  // Employee submits an existing private asset for Admin review & cloud publication
+  app.post<{ Params: { id: string } }>(
+    '/api/v1/assets/:id/submit-review',
+    { preHandler: requireAuth(pool, config) },
+    async (req, reply) => {
+      const auth = getAuth(req);
+      const res = await pool.query<{ id: string; slug: string; owner_id: string }>(
+        'SELECT id, slug, owner_id FROM assets WHERE id = $1 OR slug = $1',
+        [req.params.id],
+      );
+      const asset = res.rows[0];
+      if (!asset) return reply.code(404).send({ error: 'NOT_FOUND', message: '资产不存在' });
+      if (auth.user.role !== 'admin' && asset.owner_id !== auth.user.id) {
+        return reply.code(403).send({ error: 'FORBIDDEN', message: '仅资产上传者可提交审核' });
+      }
+      await pool.query(
+        "UPDATE assets SET review_status = 'pending', review_note = '', updated_at = NOW() WHERE id = $1",
+        [asset.id],
+      );
+      await writeAudit(pool, {
+        userId: auth.user.id,
+        username: auth.user.username,
+        assetId: asset.id,
+        assetSlug: asset.slug,
+        eventType: 'asset_review',
+        meta: { action: 'submit_review' },
+      });
+      return reply.send({ ok: true, id: asset.id, reviewStatus: 'pending' });
+    },
+  );
 
   app.post<{ Body: { assetId: string; enabled: boolean } }>(
     '/api/v1/subscriptions',
@@ -520,25 +566,37 @@ export function registerAssetRoutes(app: FastifyInstance, pool: DbPool, config: 
     },
   );
 
-  app.patch<{ Params: { id: string }; Body: { visibility?: AssetVisibility; trustLevel?: AssetTrustLevel } }>(
+  app.patch<{
+    Params: { id: string };
+    Body: { visibility?: AssetVisibility; trustLevel?: AssetTrustLevel; reviewStatus?: AssetReviewStatus; reviewNote?: string };
+  }>(
     '/api/v1/admin/assets/:id/review',
     { preHandler: requireAdmin(pool, config) },
     async (req, reply) => {
       const auth = getAuth(req);
-      const res = await pool.query<{ id: string; slug: string; visibility: AssetVisibility; trust_level: AssetTrustLevel }>(
-        'SELECT id, slug, visibility, trust_level FROM assets WHERE id = $1',
-        [req.params.id],
-      );
+      const res = await pool.query<{
+        id: string;
+        slug: string;
+        visibility: AssetVisibility;
+        trust_level: AssetTrustLevel;
+        review_status: AssetReviewStatus | null;
+        review_note: string | null;
+      }>('SELECT id, slug, visibility, trust_level, review_status, review_note FROM assets WHERE id = $1', [req.params.id]);
       const asset = res.rows[0];
       if (!asset) return reply.code(404).send({ error: 'NOT_FOUND', message: '资产不存在' });
 
       const nextVis = req.body?.visibility || asset.visibility;
       const nextTrust = req.body?.trustLevel || asset.trust_level;
-      await pool.query('UPDATE assets SET visibility = $1, trust_level = $2, updated_at = NOW() WHERE id = $3', [
-        nextVis,
-        nextTrust,
-        asset.id,
-      ]);
+      let nextReview: AssetReviewStatus = req.body?.reviewStatus || asset.review_status || 'none';
+      if (!req.body?.reviewStatus) {
+        if (nextTrust === 'verified' && (nextVis === 'team' || nextVis === 'official')) nextReview = 'approved';
+      }
+      const nextNote = req.body?.reviewNote !== undefined ? String(req.body.reviewNote).trim() : asset.review_note || '';
+
+      await pool.query(
+        'UPDATE assets SET visibility = $1, trust_level = $2, review_status = $3, review_note = $4, updated_at = NOW() WHERE id = $5',
+        [nextVis, nextTrust, nextReview, nextNote, asset.id],
+      );
 
       await writeAudit(pool, {
         userId: auth.user.id,
@@ -546,9 +604,9 @@ export function registerAssetRoutes(app: FastifyInstance, pool: DbPool, config: 
         assetId: asset.id,
         assetSlug: asset.slug,
         eventType: 'asset_review',
-        meta: { visibility: nextVis, trustLevel: nextTrust },
+        meta: { visibility: nextVis, trustLevel: nextTrust, reviewStatus: nextReview, reviewNote: nextNote },
       });
-      return reply.send({ ok: true, id: asset.id, visibility: nextVis, trustLevel: nextTrust });
+      return reply.send({ ok: true, id: asset.id, visibility: nextVis, trustLevel: nextTrust, reviewStatus: nextReview });
     },
   );
 

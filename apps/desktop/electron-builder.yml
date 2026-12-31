@@ -2,6 +2,7 @@ appId: com.leehanton.ai.platform
 productName: 汉顿智能AI平台
 electronVersion: "35.2.0"
 npmRebuild: false
+afterPack: ./after-pack.cjs
 copyright: Copyright © 2026 LEEHANTON. Powered by DeepSeek Harness (MIT).
 directories:
   buildResources: build
@@ -11,12 +12,7 @@ files:
   - renderer/**/*
   - package.json
 extraResources:
-  # Explicitly include node_modules/**/* so electron-builder bundles unpacked DSH runtime ready immediately on install (zero first-launch extraction!)
-  - from: resources/runtime
-    to: runtime
-    filter:
-      - "**/*"
-      - "node_modules/**/*"
+  # Portable Windows Node.js binary (full pre-unpacked DSH runtime is injected via after-pack.cjs so zero first-launch extraction!)
   - from: resources/node
     to: node
     filter:

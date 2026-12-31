@@ -58,7 +58,8 @@ export const MarketplaceView: React.FC<{
   const [upName, setUpName] = useState('');
   const [upDesc, setUpDesc] = useState('');
   const [upVersion, setUpVersion] = useState('1.0.0');
-  const [upVis, setUpVis] = useState<AssetVisibility>('private');
+  const [upVis, setUpVis] = useState<AssetVisibility>(user.role === 'admin' ? 'official' : 'private');
+  const [upSubmitReview, setUpSubmitReview] = useState(user.role !== 'admin');
   const [upMarkdown, setUpMarkdown] = useState(
     '---\nname: my-team-skill\ndescription: 描述这个 Skill 的用途与触发时机\n---\n\n# 操作步骤\n\n1. ...\n',
   );
@@ -116,8 +117,8 @@ export const MarketplaceView: React.FC<{
       await api.toggleSubscription(asset.id, next);
       onNotify(
         next
-          ? `已启用「${asset.name}」，桌面端同步后将自动生效`
-          : `已停用「${asset.name}」`,
+          ? `已启用「${asset.name}」，切回 AI 工作台或点击顶部同步后将自动安装并生效`
+          : `已停用「${asset.name}」，同步后将从本地卸载`,
       );
       await loadAssets();
       if (detailAssetId === asset.id) await openDetail(asset.id);
@@ -136,7 +137,8 @@ export const MarketplaceView: React.FC<{
       form.set('name', upName || upSlug);
       form.set('description', upDesc);
       form.set('version', upVersion || '1.0.0');
-      form.set('visibility', upVis);
+      form.set('visibility', user.role === 'admin' ? upVis : 'private');
+      form.set('submitForReview', user.role !== 'admin' && upSubmitReview ? 'true' : 'false');
 
       if (upType === 'skill') {
         if (upFile) form.set('file', upFile);
@@ -171,7 +173,13 @@ export const MarketplaceView: React.FC<{
       }
 
       await api.createAssetForm(form);
-      onNotify(`「${upName || upSlug}」上传成功，已自动启用到你的工作区${user.role !== 'admin' ? '，管理员也可在后台查看试用' : ''}`);
+      onNotify(
+        user.role === 'admin'
+          ? `「${upName || upSlug}」已上架至云端（${upVis === 'official' ? '全员自动安装' : upVis === 'team' ? '团队市场共享' : '个人私有'}）`
+          : upSubmitReview
+            ? `「${upName || upSlug}」上传成功！已自动启用到你的电脑，并已提交管理员后台审核上架`
+            : `「${upName || upSlug}」上传成功！已自动启用到你的电脑（个人私有）`,
+      );
       setShowUpload(false);
       setUpSlug('');
       setUpName('');
@@ -187,12 +195,25 @@ export const MarketplaceView: React.FC<{
     }
   };
 
-  const handleReview = async (id: string, patch: { visibility?: AssetVisibility; trustLevel?: 'verified' | 'unverified' }) => {
+  const handleReview = async (
+    id: string,
+    patch: { visibility?: AssetVisibility; trustLevel?: 'verified' | 'unverified'; reviewStatus?: 'none' | 'pending' | 'approved' | 'rejected'; reviewNote?: string },
+  ) => {
     try {
       await api.reviewAsset(id, patch);
-      onNotify('审核与可见性状态已更新');
+      onNotify('审核与上架状态已更新');
       await loadAssets();
       if (detailAssetId === id) await openDetail(id);
+    } catch (e) {
+      onNotify((e as Error).message, true);
+    }
+  };
+
+  const handleSubmitForReview = async (asset: AssetSummary) => {
+    try {
+      await api.submitAssetForReview(asset.id);
+      onNotify(`「${asset.name}」已提交至管理员后台，审核通过后将上架到云端市场`);
+      await loadAssets();
     } catch (e) {
       onNotify((e as Error).message, true);
     }
@@ -322,14 +343,20 @@ export const MarketplaceView: React.FC<{
                         {tm.icon} {tm.label}
                       </span>
                       <span className={`hanton-badge ${vm.cls}`}>{vm.text}</span>
-                      {asset.trustLevel === 'verified' ? (
+                      {asset.reviewStatus === 'pending' ? (
+                        <span className="hanton-badge hanton-badge--warn">
+                          <ShieldAlert size={12} /> 待管理员审核上架
+                        </span>
+                      ) : asset.reviewStatus === 'rejected' ? (
+                        <span className="hanton-badge hanton-badge--warn" style={{ background: 'rgba(185,28,28,0.12)', color: '#991b1b' }}>
+                          <ShieldAlert size={12} /> 已驳回{asset.reviewNote ? `：${asset.reviewNote}` : ''}
+                        </span>
+                      ) : asset.trustLevel === 'verified' ? (
                         <span className="hanton-badge hanton-badge--verified">
                           <CheckCircle2 size={12} /> 已审核
                         </span>
                       ) : (
-                        <span className="hanton-badge hanton-badge--warn">
-                          <ShieldAlert size={12} /> 待审核
-                        </span>
+                        <span className="hanton-badge hanton-badge--private">个人未上架</span>
                       )}
                     </div>
                     <span className="hanton-code">v{asset.latestVersion}</span>
@@ -361,10 +388,17 @@ export const MarketplaceView: React.FC<{
                     )}
                   </div>
 
-                  <div style={{ marginTop: 'auto', paddingTop: 10, borderTop: '1px solid rgba(130,21,31,0.08)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-                    <button className="hanton-btn hanton-btn--glass" onClick={() => void openDetail(asset.id)}>
-                      <Eye size={14} /> 详情{user.role === 'admin' ? ' / 审核' : ''}
-                    </button>
+                  <div style={{ marginTop: 'auto', paddingTop: 10, borderTop: '1px solid rgba(130,21,31,0.08)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                    <div style={{ display: 'flex', gap: 6 }}>
+                      <button className="hanton-btn hanton-btn--glass" onClick={() => void openDetail(asset.id)}>
+                        <Eye size={14} /> 详情{user.role === 'admin' ? ' / 审核' : ''}
+                      </button>
+                      {user.role !== 'admin' && asset.ownerId === user.id && asset.visibility === 'private' && asset.reviewStatus !== 'pending' && (
+                        <button className="hanton-btn hanton-btn--glass" onClick={() => void handleSubmitForReview(asset)}>
+                          申请上架审核
+                        </button>
+                      )}
+                    </div>
                     <button
                       className={`hanton-btn ${asset.subscribed ? 'hanton-btn--glass' : 'hanton-btn--primary'}`}
                       onClick={() => void handleToggleSub(asset)}
@@ -373,7 +407,7 @@ export const MarketplaceView: React.FC<{
                         ? '已启用（点此停用）'
                         : asset.visibility === 'private' && asset.ownerId !== user.id
                           ? '管理员一键试用'
-                          : '启用到我电脑'}
+                          : '启用并自动安装'}
                     </button>
                   </div>
                 </div>
@@ -446,14 +480,28 @@ export const MarketplaceView: React.FC<{
                   <label style={{ fontSize: 12.5, fontWeight: 600 }}>版本号</label>
                   <input className="hanton-input" value={upVersion} onChange={(e) => setUpVersion(e.target.value)} />
                 </div>
-                <div>
-                  <label style={{ fontSize: 12.5, fontWeight: 600 }}>可见范围</label>
-                  <select className="hanton-select" value={upVis} onChange={(e) => setUpVis(e.target.value as AssetVisibility)}>
-                    <option value="private">个人私有（仅自己与管理员可见）</option>
-                    <option value="team">团队共享（全员可在市场订阅）</option>
-                    {user.role === 'admin' && <option value="official">官方必装（全员自动推送）</option>}
-                  </select>
-                </div>
+                {user.role === 'admin' ? (
+                  <div>
+                    <label style={{ fontSize: 12.5, fontWeight: 600 }}>上架方式（管理员直通）</label>
+                    <select className="hanton-select" value={upVis} onChange={(e) => setUpVis(e.target.value as AssetVisibility)}>
+                      <option value="official">官方必装（全员自动拉取安装）</option>
+                      <option value="team">团队市场（全员可自选一键安装）</option>
+                      <option value="private">个人私有（仅自己与管理员可见）</option>
+                    </select>
+                  </div>
+                ) : (
+                  <div>
+                    <label style={{ fontSize: 12.5, fontWeight: 600 }}>上架审核选项</label>
+                    <select
+                      className="hanton-select"
+                      value={upSubmitReview ? 'submit' : 'private'}
+                      onChange={(e) => setUpSubmitReview(e.target.value === 'submit')}
+                    >
+                      <option value="submit">提交管理员审核上架云端（审核前自己先用）</option>
+                      <option value="private">仅个人私有使用（暂不提交上架）</option>
+                    </select>
+                  </div>
+                )}
               </div>
 
               {upType === 'skill' && (

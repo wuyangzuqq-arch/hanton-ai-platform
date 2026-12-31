@@ -153,6 +153,7 @@ export function registerBootstrapRoutes(app: FastifyInstance, pool: DbPool, conf
           visibility: r.visibility,
           trustLevel: r.trust_level,
           hasScripts: r.has_scripts,
+          ownerId: r.owner_id,
           ownerName: r.owner_name,
           downloadUrl: r.storage_key ? `${publicUrl}/api/v1/assets/${r.id}/download` : null,
           mcpGatewayUrl: r.type === 'mcp_remote' ? `${publicUrl}/mcp/${r.slug}` : null,

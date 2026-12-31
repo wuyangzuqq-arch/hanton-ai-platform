@@ -61,6 +61,31 @@ function resolveNodeExecutable(): string {
   return process.execPath;
 }
 
+function compareVersions(a: string, b: string): number {
+  const pa = a.replace(/^v/i, '').split('.').map((n) => Number.parseInt(n, 10) || 0);
+  const pb = b.replace(/^v/i, '').split('.').map((n) => Number.parseInt(n, 10) || 0);
+  const len = Math.max(pa.length, pb.length);
+  for (let i = 0; i < len; i++) {
+    const da = pa[i] ?? 0;
+    const db = pb[i] ?? 0;
+    if (da !== db) return da - db;
+  }
+  return 0;
+}
+
+function readBundledRuntimeVersion(): string {
+  const manifestPath = path.join(process.resourcesPath || '', 'runtime', 'runtime-manifest.json');
+  if (fs.existsSync(manifestPath)) {
+    try {
+      const m = JSON.parse(fs.readFileSync(manifestPath, 'utf8')) as { runtimeVersion?: string };
+      if (m.runtimeVersion) return m.runtimeVersion;
+    } catch {
+      // ignore
+    }
+  }
+  return '1.0.5';
+}
+
 export class DshRuntimeManager {
   private child: ChildProcess | null = null;
   private activeUrl: string | null = null;
@@ -120,10 +145,25 @@ export class DshRuntimeManager {
   }
 
   /**
-   * Resolves DSH entry bin: prefers A/B pointer (%USERPROFILE%\.hanton-ai\current.json),
-   * falls back cleanly to unpacked or bundled runtime. Zero symlinks (Windows non-admin safe).
+   * Resolves DSH entry bin:
+   * - Prefers the pre-unpacked bundled resources/runtime whenever its version >= current.json
+   *   (zero first-launch extraction AND instant upgrade when installing a newer .exe!)
+   * - Uses A/B pointer (%USERPROFILE%\.hanton-ai\current.json) when a newer cloud incremental
+   *   hot-update tarball has been applied. Zero symlinks (Windows non-admin safe).
    */
   resolveRuntimeBin(): { binPath: string; version: string } | null {
+    const bundled = path.join(
+      process.resourcesPath || '',
+      'runtime',
+      'node_modules',
+      '@deepseek-ai',
+      'dsh',
+      'lib',
+      'bin.js',
+    );
+    const hasBundled = fs.existsSync(bundled);
+    const bundledVersion = hasBundled ? readBundledRuntimeVersion() : '';
+
     const ptr = readPointer();
     if (ptr?.activeVersion) {
       const candidate = path.join(
@@ -136,21 +176,14 @@ export class DshRuntimeManager {
         'bin.js',
       );
       if (fs.existsSync(candidate)) {
-        return { binPath: candidate, version: ptr.activeVersion };
+        if (!hasBundled || compareVersions(ptr.activeVersion, bundledVersion) > 0) {
+          return { binPath: candidate, version: ptr.activeVersion };
+        }
       }
     }
 
-    const bundled = path.join(
-      process.resourcesPath || '',
-      'runtime',
-      'node_modules',
-      '@deepseek-ai',
-      'dsh',
-      'lib',
-      'bin.js',
-    );
-    if (fs.existsSync(bundled)) {
-      return { binPath: bundled, version: 'bundled' };
+    if (hasBundled) {
+      return { binPath: bundled, version: bundledVersion };
     }
 
     return null;

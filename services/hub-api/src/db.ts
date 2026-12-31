@@ -76,13 +76,19 @@ export async function initDatabase(config: HubConfig): Promise<DbPool> {
       owner_id TEXT NOT NULL REFERENCES users(id),
       visibility TEXT NOT NULL DEFAULT 'private',
       trust_level TEXT NOT NULL DEFAULT 'unverified',
+      review_status TEXT NOT NULL DEFAULT 'none',
+      review_note TEXT NOT NULL DEFAULT '',
       linked_skill_id TEXT REFERENCES assets(id) ON DELETE SET NULL,
       download_count INTEGER NOT NULL DEFAULT 0,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
+    ALTER TABLE assets ADD COLUMN IF NOT EXISTS review_status TEXT NOT NULL DEFAULT 'none';
+    ALTER TABLE assets ADD COLUMN IF NOT EXISTS review_note TEXT NOT NULL DEFAULT '';
+    UPDATE assets SET review_status = 'approved' WHERE trust_level = 'verified' AND review_status = 'none' AND visibility IN ('team', 'official');
     CREATE INDEX IF NOT EXISTS idx_assets_type ON assets(type);
     CREATE INDEX IF NOT EXISTS idx_assets_owner ON assets(owner_id);
+    CREATE INDEX IF NOT EXISTS idx_assets_review ON assets(review_status);
 
     CREATE TABLE IF NOT EXISTS asset_versions (
       id TEXT PRIMARY KEY,

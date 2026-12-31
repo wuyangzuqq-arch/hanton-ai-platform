@@ -85,11 +85,14 @@ async function startOrRestartWorkspace(session: LiveSession): Promise<string | n
         workspaceView = null;
       }
       workspaceView = new WebContentsView();
+      workspaceView.setBackgroundColor('#f6efee');
       mainWindow.contentView.addChildView(workspaceView);
-      workspaceView.webContents.on('did-finish-load', () => {
+      const injectBranding = () => {
         void workspaceView?.webContents.insertCSS(BRANDING_OVERLAY_CSS).catch(() => {});
         void workspaceView?.webContents.executeJavaScript(BRANDING_OVERLAY_JS).catch(() => {});
-      });
+      };
+      workspaceView.webContents.on('dom-ready', injectBranding);
+      workspaceView.webContents.on('did-finish-load', injectBranding);
       workspaceView.webContents.on('did-fail-load', (_e, code, desc) => {
         if (code === -3) return; // benign redirect abort (303 auth cookie redirect)
         emitToShell('workspace-state', {
@@ -126,7 +129,7 @@ async function bootSessionWorkspace(session: LiveSession) {
 
   emitToShell('sync-report', {
     skillsCount: report.skillsCount,
-    remoteMcpCount: report.remoteMcpCount,
+    remoteMcpCount: report.remoteMcpCount + report.localMcpCount,
     cliInstalledCount: report.cliInstalledCount,
     pendingApprovalAssets: report.pendingApprovalAssets,
     runtimeVersion: report.bootstrap.runtimeRelease?.runtimeVersion || runtimeManager.getStatus().runtimeVersion,
@@ -195,11 +198,14 @@ async function bootSessionWorkspace(session: LiveSession) {
       });
       emitToShell('sync-report', {
         skillsCount: r.skillsCount,
-        remoteMcpCount: r.remoteMcpCount,
+        remoteMcpCount: r.remoteMcpCount + r.localMcpCount,
         cliInstalledCount: r.cliInstalledCount,
         pendingApprovalAssets: r.pendingApprovalAssets,
         runtimeVersion: runtimeManager.getStatus().runtimeVersion,
       });
+      if (r.patchChanged && liveSession) {
+        void startOrRestartWorkspace(liveSession);
+      }
     } catch (err) {
       if ((err as Error).name === 'SessionRevokedError') {
         await forceLogout('账号已被停用或会话已下线');
@@ -271,8 +277,30 @@ app.whenReady().then(() => {
   });
 
   ipcMain.handle('ui:switch-tab', async (_e, tab: 'workspace' | 'market') => {
+    const prevTab = activeTab;
     activeTab = tab;
     layoutViews();
+    // Auto-install newly subscribed Skills & MCPs immediately when returning from Cloud Marketplace!
+    if (prevTab === 'market' && tab === 'workspace' && liveSession) {
+      void syncHantonHub({
+        hubUrl: liveSession.hubUrl,
+        accessToken: liveSession.accessToken,
+        dshHome: getHantonHome(),
+      })
+        .then((r) => {
+          emitToShell('sync-report', {
+            skillsCount: r.skillsCount,
+            remoteMcpCount: r.remoteMcpCount + r.localMcpCount,
+            cliInstalledCount: r.cliInstalledCount,
+            pendingApprovalAssets: r.pendingApprovalAssets,
+            runtimeVersion: runtimeManager.getStatus().runtimeVersion,
+          });
+          if (r.patchChanged && liveSession) {
+            void startOrRestartWorkspace(liveSession);
+          }
+        })
+        .catch(() => {});
+    }
     return { ok: true, activeTab };
   });
 
@@ -291,22 +319,26 @@ app.whenReady().then(() => {
     });
     emitToShell('sync-report', {
       skillsCount: report.skillsCount,
-      remoteMcpCount: report.remoteMcpCount,
+      remoteMcpCount: report.remoteMcpCount + report.localMcpCount,
       cliInstalledCount: report.cliInstalledCount,
       pendingApprovalAssets: report.pendingApprovalAssets,
       runtimeVersion: runtimeManager.getStatus().runtimeVersion,
     });
+    if (report.patchChanged && liveSession) {
+      await startOrRestartWorkspace(liveSession);
+    }
     return { ok: true, report };
   });
 
   ipcMain.handle('hub:approve-asset', async (_e, slug: string) => {
     approveUnverifiedAsset(slug, getHantonHome());
     if (liveSession) {
-      await syncHantonHub({
+      const r = await syncHantonHub({
         hubUrl: liveSession.hubUrl,
         accessToken: liveSession.accessToken,
         dshHome: getHantonHome(),
       });
+      if (r.patchChanged) await startOrRestartWorkspace(liveSession);
     }
     return { ok: true };
   });

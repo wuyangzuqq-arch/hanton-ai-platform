@@ -8,6 +8,11 @@
         --brand: #82151f;
         --ink: #1a1113;
         --muted: #6e5c60;
+        --lg-angle: 135deg;
+        --lg-stop-a: 33%;
+        --lg-stop-b: 66%;
+        --lg-glow-a: 0.28;
+        --lg-glow-b: 0.62;
       }
       * { box-sizing: border-box; }
       html, body {
@@ -24,6 +29,45 @@
           linear-gradient(148deg, #faf5f4 0%, #f3e9e8 50%, #f8f2f0 100%);
       }
 
+      /* Animated Crimson Silk Ribbons for optical refraction behind glass */
+      .silk-bg { position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
+      .silk-a {
+        position: absolute; width: 640px; height: 220px; top: -40px; left: 8%;
+        border-radius: 999px; filter: blur(42px); opacity: 0.6;
+        background: linear-gradient(100deg, rgba(130, 21, 31, 0.42), rgba(226, 140, 128, 0.34), rgba(255, 224, 210, 0.2));
+        transform: rotate(-10deg);
+      }
+      .silk-b {
+        position: absolute; width: 540px; height: 200px; bottom: 4%; right: 4%;
+        border-radius: 999px; filter: blur(42px); opacity: 0.56;
+        background: linear-gradient(115deg, rgba(154, 34, 48, 0.32), rgba(196, 120, 134, 0.26), rgba(244, 198, 178, 0.28));
+        transform: rotate(12deg);
+      }
+
+      /* 5-Layer Liquid Glass Optical Planes (rdev/liquid-glass-react) */
+      .lg-box { position: relative; isolation: isolate; }
+      .lg-warp {
+        position: absolute; inset: 0; z-index: -2; border-radius: inherit; pointer-events: none; overflow: hidden;
+        background: var(--lg-tint, rgba(255, 255, 255, 0.62));
+        backdrop-filter: blur(24px) saturate(170%);
+        -webkit-backdrop-filter: blur(24px) saturate(170%);
+        filter: url(#shell-lg-filter);
+      }
+      .lg-rim-s, .lg-rim-o {
+        position: absolute; inset: 0; z-index: 5; border-radius: inherit; pointer-events: none; padding: 1.5px;
+        -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+        -webkit-mask-composite: xor; mask-composite: exclude;
+        box-shadow: 0 0 0 0.5px rgba(255,255,255,0.75) inset, 0 1px 2px rgba(255,255,255,0.55) inset;
+      }
+      .lg-rim-s {
+        mix-blend-mode: screen; opacity: 0.45;
+        background: linear-gradient(var(--lg-angle), transparent 0%, rgba(255,255,255,var(--lg-glow-a)) var(--lg-stop-a), rgba(255,255,255,var(--lg-glow-b)) var(--lg-stop-b), transparent 100%);
+      }
+      .lg-rim-o {
+        mix-blend-mode: overlay; opacity: 0.9;
+        background: linear-gradient(var(--lg-angle), rgba(130,21,31,0.06) 0%, rgba(255,255,255,0.55) var(--lg-stop-a), rgba(255,255,255,0.88) var(--lg-stop-b), rgba(130,21,31,0.08) 100%);
+      }
+
       /* Top Liquid Glass Navigation Bar (58px) */
       #topbar {
         display: none;
@@ -32,11 +76,9 @@
         align-items: center;
         justify-content: space-between;
         position: relative;
-        background: rgba(255, 255, 255, 0.62);
-        backdrop-filter: blur(22px) saturate(165%);
-        -webkit-backdrop-filter: blur(22px) saturate(165%);
+        z-index: 10;
         border-bottom: 1px solid rgba(130, 21, 31, 0.14);
-        box-shadow: 0 4px 18px -8px rgba(58, 14, 20, 0.16);
+        box-shadow: 0 6px 20px -10px rgba(58, 14, 20, 0.2);
       }
       .brand-row { display: flex; align-items: center; gap: 10px; }
       .brand-title { font-size: 15px; font-weight: 800; color: var(--brand); letter-spacing: 0.03em; }
@@ -51,25 +93,31 @@
         font-size: 13px;
         font-weight: 600;
         cursor: pointer;
-        transition: all 0.16s ease;
+        transition: transform 0.16s ease, background 0.16s ease, box-shadow 0.18s ease;
+        box-shadow: 0 4px 12px -6px rgba(58, 14, 20, 0.18), inset 0 1px 1px rgba(255, 255, 255, 0.8);
       }
       .pill-btn:hover { background: rgba(255, 255, 255, 0.94); }
+      .pill-btn:active { transform: scale(0.95); }
       .pill-btn.active {
         background: linear-gradient(135deg, #981b27, #7a121c);
         color: #fff;
         border-color: transparent;
-        box-shadow: 0 6px 18px -6px rgba(130, 21, 31, 0.55);
+        box-shadow: 0 8px 20px -6px rgba(130, 21, 31, 0.58), inset 0 1px 1px rgba(255, 255, 255, 0.35);
       }
       .meta-badge {
         font-size: 11.5px;
-        color: var(--muted);
-        background: rgba(130, 21, 31, 0.07);
+        color: var(--brand);
+        font-weight: 600;
+        background: rgba(130, 21, 31, 0.08);
+        border: 1px solid rgba(130, 21, 31, 0.15);
         padding: 4px 10px;
         border-radius: 999px;
       }
 
       /* Liquid Glass Login Screen */
       #login-screen {
+        position: relative;
+        z-index: 5;
         height: 100%;
         display: flex;
         align-items: center;
@@ -77,18 +125,11 @@
         padding: 24px;
       }
       .lg-card {
-        position: relative;
         width: 100%;
         max-width: 430px;
         border-radius: 26px;
         padding: 36px 34px;
-        background: rgba(255, 255, 255, 0.66);
-        backdrop-filter: blur(26px) saturate(175%);
-        -webkit-backdrop-filter: blur(26px) saturate(175%);
-        border: 1.5px solid rgba(255, 255, 255, 0.82);
-        box-shadow:
-          0 24px 60px -18px rgba(58, 14, 20, 0.25),
-          inset 0 1px 2px rgba(255, 255, 255, 0.9);
+        box-shadow: 0 24px 60px -18px rgba(58, 14, 20, 0.28);
       }
       .lg-card h1 { margin: 8px 0 4px; font-size: 22px; font-weight: 800; text-align: center; }
       .lg-card .sub { font-size: 12.5px; color: var(--muted); text-align: center; margin-bottom: 22px; }
@@ -115,7 +156,7 @@
         font-size: 15px;
         font-weight: 700;
         cursor: pointer;
-        box-shadow: 0 10px 24px -6px rgba(130, 21, 31, 0.55);
+        box-shadow: 0 10px 24px -6px rgba(130, 21, 31, 0.55), inset 0 1px 1px rgba(255, 255, 255, 0.35);
       }
       .primary-submit:disabled { opacity: 0.6; cursor: not-allowed; }
       #status-msg { margin-top: 12px; font-size: 12.5px; text-align: center; min-height: 18px; color: var(--brand); }
@@ -130,8 +171,14 @@
     </style>
   </head>
   <body>
+    <div class="silk-bg"><div class="silk-a"></div><div class="silk-b"></div></div>
+
     <!-- Top Liquid Glass Bar shown after login -->
-    <div id="topbar">
+    <div id="topbar" class="lg-box">
+      <span class="lg-warp" style="--lg-tint: rgba(255,255,255,0.66);"></span>
+      <span class="lg-rim-s"></span>
+      <span class="lg-rim-o"></span>
+
       <div class="brand-row">
         <svg width="32" height="32" viewBox="0 0 100 100" fill="none">
           <defs>
@@ -166,18 +213,22 @@
       </div>
     </div>
 
-    <!-- Workspace Loading / Diagnostic Panel (visible below topbar while DSH boots or on error) -->
-    <div id="workspace-overlay" style="display:none; height:calc(100% - 58px); align-items:center; justify-content:center; padding:24px;">
-      <div class="lg-card" style="max-width:480px; text-align:center;">
+    <!-- Workspace Loading / Diagnostic Panel -->
+    <div id="workspace-overlay" style="display:none; position:relative; z-index:5; height:calc(100% - 58px); align-items:center; justify-content:center; padding:24px;">
+      <div class="lg-card lg-box" style="max-width:480px; text-align:center;">
+        <span class="lg-warp"></span><span class="lg-rim-s"></span><span class="lg-rim-o"></span>
         <div style="font-size:16px; font-weight:800; color:#82151F; margin-bottom:10px;" id="ws-title">正在启动 AI 对话工作台...</div>
-        <div style="font-size:13px; color:#534246; line-height:1.6; white-space:pre-wrap; word-break:break-word;" id="ws-msg">首次运行正在初始化本地引擎，请稍候...</div>
+        <div style="font-size:13px; color:#534246; line-height:1.6; white-space:pre-wrap; word-break:break-word;" id="ws-msg">正在连接本地 AI 引擎，请稍候...</div>
         <button id="btn-retry-ws" class="primary-submit" style="display:none; margin-top:16px;">重新启动 AI 工作台</button>
       </div>
     </div>
 
     <!-- Liquid Glass Login Screen -->
     <div id="login-screen">
-      <div class="lg-card">
+      <div class="lg-card lg-box">
+        <span class="lg-warp" style="--lg-tint: rgba(255,255,255,0.68);"></span>
+        <span class="lg-rim-s"></span>
+        <span class="lg-rim-o"></span>
         <div style="display:flex; flex-direction:column; align-items:center;">
           <svg width="62" height="62" viewBox="0 0 100 100" fill="none">
             <defs>
@@ -221,6 +272,68 @@
     </div>
 
     <script>
+      // Mount procedural roundedRectSDF 3-channel RGB displacement filter (rdev/liquid-glass-react)
+      (function initShellLiquidGlass() {
+        const w = 160, h = 96;
+        const c = document.createElement('canvas'); c.width = w; c.height = h;
+        const ctx = c.getContext('2d');
+        if (!ctx) return;
+        const ss = (a, b, t) => { const x = Math.max(0, Math.min(1, (t - a) / (b - a))); return x * x * (3 - 2 * x); };
+        const sdf = (x, y, rw, rh, r) => { const qx = Math.abs(x) - rw + r, qy = Math.abs(y) - rh + r; return Math.min(Math.max(qx, qy), 0) + Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) - r; };
+        const raw = new Float32Array(w * h * 2); let ms = 1, p = 0;
+        for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+          const ix = x / w - 0.5, iy = y / h - 0.5;
+          const sc = ss(0, 1, ss(0.8, 0, sdf(ix, iy, 0.3, 0.2, 0.6) - 0.15));
+          const dx = (ix * sc + 0.5) * w - x, dy = (iy * sc + 0.5) * h - y;
+          ms = Math.max(ms, Math.abs(dx), Math.abs(dy)); raw[p++] = dx; raw[p++] = dy;
+        }
+        const img = ctx.createImageData(w, h), d = img.data; let k = 0;
+        for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+          const dx = raw[k++], dy = raw[k++];
+          const ef = Math.min(1, Math.min(x, y, w - x - 1, h - y - 1) / 2);
+          const idx = (y * w + x) * 4;
+          d[idx] = Math.max(0, Math.min(255, ((dx * ef) / ms + 0.5) * 255));
+          d[idx + 1] = d[idx + 2] = Math.max(0, Math.min(255, ((dy * ef) / ms + 0.5) * 255));
+          d[idx + 3] = 255;
+        }
+        ctx.putImageData(img, 0, 0);
+        const href = c.toDataURL('image/png');
+        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        svg.style.cssText = 'position:fixed;width:0;height:0;pointer-events:none;overflow:hidden;';
+        svg.innerHTML = '<defs><filter id="shell-lg-filter" x="-35%" y="-35%" width="170%" height="170%" color-interpolation-filters="sRGB">'
+          + '<feImage x="0" y="0" width="100%" height="100%" result="DM" href="' + href + '" preserveAspectRatio="none"/>'
+          + '<feColorMatrix in="DM" type="matrix" values="0.3 0.3 0.3 0 0 0.3 0.3 0.3 0 0 0.3 0.3 0.3 0 0 0 0 0 1 0" result="EI"/>'
+          + '<feComponentTransfer in="EI" result="EM"><feFuncA type="discrete" tableValues="0 0.1 1"/></feComponentTransfer>'
+          + '<feOffset in="SourceGraphic" dx="0" dy="0" result="C0"/>'
+          + '<feDisplacementMap in="SourceGraphic" in2="DM" scale="30" xChannelSelector="R" yChannelSelector="B" result="RD"/>'
+          + '<feColorMatrix in="RD" type="matrix" values="1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0" result="RC"/>'
+          + '<feDisplacementMap in="SourceGraphic" in2="DM" scale="27" xChannelSelector="R" yChannelSelector="B" result="GD"/>'
+          + '<feColorMatrix in="GD" type="matrix" values="0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 1 0" result="GC"/>'
+          + '<feDisplacementMap in="SourceGraphic" in2="DM" scale="24" xChannelSelector="R" yChannelSelector="B" result="BD"/>'
+          + '<feColorMatrix in="BD" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 1 0" result="BC"/>'
+          + '<feBlend in="GC" in2="BC" mode="screen" result="GB"/><feBlend in="RC" in2="GB" mode="screen" result="RGB"/>'
+          + '<feGaussianBlur in="RGB" stdDeviation="0.3" result="AB"/>'
+          + '<feComposite in="AB" in2="EM" operator="in" result="EA"/>'
+          + '<feComponentTransfer in="EM" result="IM"><feFuncA type="table" tableValues="1 0"/></feComponentTransfer>'
+          + '<feComposite in="C0" in2="IM" operator="in" result="CC"/>'
+          + '<feComposite in="EA" in2="CC" operator="over"/></filter></defs>';
+        document.body.prepend(svg);
+
+        let raf = null;
+        window.addEventListener('mousemove', (e) => {
+          if (raf !== null) return;
+          raf = requestAnimationFrame(() => {
+            raf = null;
+            const ox = ((e.clientX - innerWidth / 2) / Math.max(innerWidth, 1)) * 100;
+            const oy = ((e.clientY - innerHeight / 2) / Math.max(innerHeight, 1)) * 100;
+            const r = document.documentElement.style;
+            r.setProperty('--lg-angle', (135 + ox * 0.9).toFixed(1) + 'deg');
+            r.setProperty('--lg-stop-a', Math.max(12, 33 + oy * 0.25).toFixed(1) + '%');
+            r.setProperty('--lg-stop-b', Math.min(88, 66 + oy * 0.35).toFixed(1) + '%');
+          });
+        }, { passive: true });
+      })();
+
       const api = window.hantonDesktop;
       const loginScreen = document.getElementById('login-screen');
       const topbar = document.getElementById('topbar');

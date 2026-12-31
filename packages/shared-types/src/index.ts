@@ -51,6 +51,7 @@ export interface SessionInfo {
 export type AssetType = 'skill' | 'mcp_remote' | 'mcp_local' | 'cli';
 export type AssetVisibility = 'private' | 'team' | 'official';
 export type AssetTrustLevel = 'unverified' | 'verified';
+export type AssetReviewStatus = 'none' | 'pending' | 'approved' | 'rejected';
 export type McpCredentialScope = 'shared' | 'per_user';
 
 export interface SkillManifest {
@@ -126,6 +127,8 @@ export interface AssetSummary {
   ownerName: string;
   visibility: AssetVisibility;
   trustLevel: AssetTrustLevel;
+  reviewStatus: AssetReviewStatus;
+  reviewNote: string;
   linkedSkillId: string | null;
   linkedSkillSlug: string | null;
   latestVersion: string;
@@ -165,6 +168,7 @@ export interface BootstrapAssetItem {
   visibility: AssetVisibility;
   trustLevel: AssetTrustLevel;
   hasScripts: boolean;
+  ownerId: string;
   ownerName: string;
   downloadUrl: string | null;
   mcpGatewayUrl: string | null;

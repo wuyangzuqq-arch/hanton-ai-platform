@@ -1,5 +1,6 @@
 import type {
   AllowedModelSpec,
+  AssetReviewStatus,
   AssetSummary,
   AssetTrustLevel,
   AssetVisibility,
@@ -94,11 +95,12 @@ export const api = {
       body: JSON.stringify({ currentPassword, newPassword }),
     }),
 
-  listAssets: (params: { type?: string; q?: string; visibility?: string; mine?: boolean } = {}) => {
+  listAssets: (params: { type?: string; q?: string; visibility?: string; reviewStatus?: string; mine?: boolean } = {}) => {
     const sp = new URLSearchParams();
     if (params.type && params.type !== 'all') sp.set('type', params.type);
     if (params.q) sp.set('q', params.q);
     if (params.visibility && params.visibility !== 'all') sp.set('visibility', params.visibility);
+    if (params.reviewStatus && params.reviewStatus !== 'all') sp.set('reviewStatus', params.reviewStatus);
     if (params.mine) sp.set('mine', 'true');
     const qs = sp.toString();
     return request<{ assets: AssetSummary[] }>(`/api/v1/assets${qs ? '?' + qs : ''}`);
@@ -130,7 +132,21 @@ export const api = {
       body: JSON.stringify({ scope, values }),
     }),
 
-  reviewAsset: (assetId: string, payload: { visibility?: AssetVisibility; trustLevel?: AssetTrustLevel }) =>
+  submitAssetForReview: (assetId: string) =>
+    request<{ ok: boolean; reviewStatus: AssetReviewStatus }>(
+      '/api/v1/assets/' + encodeURIComponent(assetId) + '/submit-review',
+      { method: 'POST' },
+    ),
+
+  reviewAsset: (
+    assetId: string,
+    payload: {
+      visibility?: AssetVisibility;
+      trustLevel?: AssetTrustLevel;
+      reviewStatus?: AssetReviewStatus;
+      reviewNote?: string;
+    },
+  ) =>
     request('/api/v1/admin/assets/' + encodeURIComponent(assetId) + '/review', {
       method: 'PATCH',
       body: JSON.stringify(payload),
@@ -147,6 +163,7 @@ export const api = {
       assetsTotal: number;
       assetsPrivate: number;
       assetsUnverified: number;
+      assetsPendingReview: number;
       llmCalls24h: number;
       mcpCalls24h: number;
       spend24hUsd: number;
