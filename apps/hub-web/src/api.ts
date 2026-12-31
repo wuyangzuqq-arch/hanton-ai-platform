@@ -1,5 +1,6 @@
 import type {
   AllowedModelSpec,
+  AssetDispatchMode,
   AssetReviewStatus,
   AssetSummary,
   AssetTrustLevel,
@@ -115,10 +116,50 @@ export const api = {
     }>(`/api/v1/assets/${encodeURIComponent(id)}`),
 
   createAssetForm: (form: FormData) =>
-    request<{ id: string; slug: string; version: string }>('/api/v1/assets', {
+    request<{ id: string; slug: string; version: string; notifiedClients?: number }>('/api/v1/assets', {
       method: 'POST',
       body: form,
     }),
+
+  updateAsset: (
+    assetId: string,
+    payload: {
+      name?: string;
+      description?: string;
+      version?: string;
+      changelog?: string;
+      skillMarkdown?: string;
+      manifest?: Record<string, unknown>;
+    },
+  ) =>
+    request<{ ok: boolean; id: string; version: string; notifiedClients: number }>(
+      '/api/v1/assets/' + encodeURIComponent(assetId),
+      {
+        method: 'PUT',
+        body: JSON.stringify(payload),
+      },
+    ),
+
+  dispatchAsset: (
+    assetId: string,
+    payload: {
+      dispatchMode: AssetDispatchMode;
+      dispatchUserIds?: string[];
+    },
+  ) =>
+    request<{ ok: boolean; dispatchMode: AssetDispatchMode; dispatchUserIds: string[]; revision: number; notifiedClients: number }>(
+      '/api/v1/admin/assets/' + encodeURIComponent(assetId) + '/dispatch',
+      {
+        method: 'PUT',
+        body: JSON.stringify(payload),
+      },
+    ),
+
+  pushAssetSignal: (assetId: string) =>
+    request<{ ok: boolean; revision: number; notifiedClients: number }>(
+      '/api/v1/admin/assets/' + encodeURIComponent(assetId) + '/push-signal',
+      { method: 'POST' },
+    ),
 
   toggleSubscription: (assetId: string, enabled: boolean) =>
     request<{ ok: boolean }>('/api/v1/subscriptions', {
@@ -145,9 +186,11 @@ export const api = {
       trustLevel?: AssetTrustLevel;
       reviewStatus?: AssetReviewStatus;
       reviewNote?: string;
+      dispatchMode?: AssetDispatchMode;
+      dispatchUserIds?: string[];
     },
   ) =>
-    request('/api/v1/admin/assets/' + encodeURIComponent(assetId) + '/review', {
+    request<{ ok: boolean; notifiedClients?: number }>('/api/v1/admin/assets/' + encodeURIComponent(assetId) + '/review', {
       method: 'PATCH',
       body: JSON.stringify(payload),
     }),
@@ -185,6 +228,8 @@ export const api = {
     relayBaseUrl: string;
     relayKey: string;
     allowedModels: AllowedModelSpec[];
+    allowedImageModels?: AllowedModelSpec[];
+    allowedVideoModels?: AllowedModelSpec[];
     dailyQuotaUsd: number;
     monthlyQuotaUsd: number;
   }) =>
@@ -218,7 +263,11 @@ export const api = {
       relayBaseUrl: string;
       relayKey?: string;
       allowedModels?: AllowedModelSpec[];
+      allowedImageModels?: AllowedModelSpec[];
+      allowedVideoModels?: AllowedModelSpec[];
       autoSyncAllModels?: boolean;
+      autoSyncImageModels?: boolean;
+      autoSyncVideoModels?: boolean;
       dailyQuotaUsd?: number;
       monthlyQuotaUsd?: number;
     },

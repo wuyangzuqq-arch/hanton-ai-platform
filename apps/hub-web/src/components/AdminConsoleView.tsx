@@ -31,9 +31,12 @@ import type {
 import { api } from '../api';
 import { LiquidGlassSurface } from './LiquidGlass';
 
-type AdminTab = 'users' | 'assets' | 'sessions' | 'releases' | 'audit';
+type AdminTab = 'users' | 'sessions' | 'releases' | 'audit';
 
 const RelayModelPicker: React.FC<{
+  title?: string;
+  slotModality?: 'chat' | 'image' | 'video';
+  showFetchBtn?: boolean;
   autoSyncAll: boolean;
   onChangeAutoSyncAll: (v: boolean) => void;
   fetchedModels: AllowedModelSpec[];
@@ -43,6 +46,9 @@ const RelayModelPicker: React.FC<{
   fetchError: string | null;
   onFetchNow: () => void;
 }> = ({
+  title = '对话模型配置（自动从中转站拉取，无需手填）',
+  slotModality = 'chat',
+  showFetchBtn = true,
   autoSyncAll,
   onChangeAutoSyncAll,
   fetchedModels,
@@ -53,7 +59,10 @@ const RelayModelPicker: React.FC<{
   onFetchNow,
 }) => {
   const [filterText, setFilterText] = useState('');
-  const visible = fetchedModels.filter((m) => m.id.toLowerCase().includes(filterText.trim().toLowerCase()));
+  const [onlyRecommended, setOnlyRecommended] = useState(slotModality !== 'chat');
+  const recommended = fetchedModels.filter((m) => (m.modality || 'chat') === slotModality);
+  const basePool = onlyRecommended && recommended.length > 0 ? recommended : fetchedModels;
+  const visible = basePool.filter((m) => m.id.toLowerCase().includes(filterText.trim().toLowerCase()));
   const selectedSet = new Set(selectedIds);
 
   const toggle = (id: string) => {
@@ -61,71 +70,92 @@ const RelayModelPicker: React.FC<{
     else onChangeSelectedIds([...selectedIds, id]);
   };
 
+  const slotHint =
+    slotModality === 'image'
+      ? '图片模型'
+      : slotModality === 'video'
+        ? '视频模型'
+        : '对话模型';
+
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 7, padding: '10px 12px', borderRadius: 14, background: 'rgba(255,255,255,0.48)', border: '1px solid rgba(130,21,31,0.10)' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-        <label style={{ fontSize: 12, fontWeight: 700 }}>可用模型配置（自动从中转站拉取，无需手填）</label>
-        <button
-          type="button"
-          className="hanton-btn hanton-btn--glass"
-          style={{ padding: '4px 12px', fontSize: 12 }}
-          disabled={fetching}
-          onClick={onFetchNow}
-        >
-          <RefreshCw size={12} /> {fetching ? '正在拉取模型...' : '刷新拉取中转站模型'}
-        </button>
+        <label style={{ fontSize: 12, fontWeight: 700, color: '#82151F' }}>{title}</label>
+        {showFetchBtn && (
+          <button
+            type="button"
+            className="hanton-btn hanton-btn--glass"
+            style={{ padding: '4px 12px', fontSize: 12 }}
+            disabled={fetching}
+            onClick={onFetchNow}
+          >
+            <RefreshCw size={12} /> {fetching ? '正在拉取模型...' : '刷新拉取中转站模型'}
+          </button>
+        )}
       </div>
 
-      <div style={{ display: 'flex', gap: 14, fontSize: 12.5 }}>
+      <div style={{ display: 'flex', gap: 14, fontSize: 12, flexWrap: 'wrap' }}>
         <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5, cursor: 'pointer' }}>
           <input type="radio" checked={autoSyncAll} onChange={() => onChangeAutoSyncAll(true)} />
-          <strong>全部跟随该 Key 自动同步（推荐）</strong>
+          <strong>自动识别跟随 Key 同步（推荐）</strong>
         </label>
         <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5, cursor: 'pointer' }}>
           <input type="radio" checked={!autoSyncAll} onChange={() => onChangeAutoSyncAll(false)} />
-          仅勾选指定模型 ({selectedIds.length})
+          指定勾选{slotHint} ({selectedIds.length})
         </label>
       </div>
 
-      {fetchError && <div style={{ fontSize: 12, color: '#991b1b' }}>{fetchError}</div>}
+      {fetchError && showFetchBtn && <div style={{ fontSize: 12, color: '#991b1b' }}>{fetchError}</div>}
 
       {autoSyncAll ? (
-        <div style={{ fontSize: 12, color: 'var(--ink-secondary)', padding: '8px 10px', borderRadius: 10, background: 'rgba(255,255,255,0.65)' }}>
-          {fetchedModels.length > 0
-            ? `已自动拉取到 ${fetchedModels.length} 个可用模型（${fetchedModels.slice(0, 4).map((m) => m.id).join('、')}${fetchedModels.length > 4 ? ' 等' : ''}），员工桌面端将实时同步该 Key 的全部模型。`
-            : '员工登录和同步时，服务端会自动从你的中转站拉取该 Key 有权限的全部模型并下发到桌面端。'}
+        <div style={{ fontSize: 11.5, color: 'var(--ink-secondary)', padding: '6px 10px', borderRadius: 10, background: 'rgba(255,255,255,0.68)' }}>
+          {recommended.length > 0
+            ? `已从中转站自动识别到 ${recommended.length} 个${slotHint}（${recommended.slice(0, 4).map((m) => m.id).join('、')}${recommended.length > 4 ? ' 等' : ''}），员工客户端将自动同步。`
+            : fetchedModels.length > 0
+              ? `当前中转站共 ${fetchedModels.length} 个模型，未自动匹配到标准命名的${slotHint}；如需指定请切换右侧「指定勾选」直接从中转站全部模型里挑选。`
+              : `员工登录时将自动从你的中转站拉取该 Key 有权限的${slotHint}。`}
         </div>
       ) : (
-        <div style={{ padding: 10, borderRadius: 12, background: 'rgba(255,255,255,0.72)', border: '1px solid rgba(130,21,31,0.12)', display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+        <div style={{ padding: 9, borderRadius: 12, background: 'rgba(255,255,255,0.76)', border: '1px solid rgba(130,21,31,0.12)', display: 'flex', flexDirection: 'column', gap: 7 }}>
+          <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
             <input
               className="hanton-input"
-              style={{ padding: '6px 10px', fontSize: 12 }}
-              placeholder={`搜索已拉取的 ${fetchedModels.length} 个模型...`}
+              style={{ padding: '5px 10px', fontSize: 12, flex: 1, minWidth: 140 }}
+              placeholder={`搜索${onlyRecommended && recommended.length > 0 ? `推荐${slotHint} (${recommended.length})` : `全部模型 (${fetchedModels.length})`}...`}
               value={filterText}
               onChange={(e) => setFilterText(e.target.value)}
             />
+            {slotModality !== 'chat' && (
+              <button
+                type="button"
+                className="hanton-btn hanton-btn--glass"
+                style={{ padding: '4px 9px', fontSize: 11, whiteSpace: 'nowrap' }}
+                onClick={() => setOnlyRecommended(!onlyRecommended)}
+              >
+                {onlyRecommended && recommended.length > 0 ? `显示全部 (${fetchedModels.length})` : `仅看推荐 (${recommended.length})`}
+              </button>
+            )}
             <button
               type="button"
               className="hanton-btn hanton-btn--glass"
-              style={{ padding: '5px 10px', fontSize: 11.5, whiteSpace: 'nowrap' }}
-              onClick={() => onChangeSelectedIds(fetchedModels.map((m) => m.id))}
+              style={{ padding: '4px 9px', fontSize: 11, whiteSpace: 'nowrap' }}
+              onClick={() => onChangeSelectedIds(basePool.map((m) => m.id))}
             >
               全选
             </button>
             <button
               type="button"
               className="hanton-btn hanton-btn--glass"
-              style={{ padding: '5px 10px', fontSize: 11.5, whiteSpace: 'nowrap' }}
+              style={{ padding: '4px 9px', fontSize: 11, whiteSpace: 'nowrap' }}
               onClick={() => onChangeSelectedIds([])}
             >
               清空
             </button>
           </div>
-          <div style={{ maxHeight: 150, overflowY: 'auto', display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+          <div style={{ maxHeight: 120, overflowY: 'auto', display: 'flex', flexWrap: 'wrap', gap: 5 }}>
             {visible.length === 0 ? (
               <span style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
-                {fetching ? '正在从中转站获取模型列表...' : '暂无模型，请先填入中转站地址和 Key 后点右上角「刷新拉取」'}
+                {fetching ? '正在从中转站获取模型列表...' : '暂无匹配模型，请点上方「刷新拉取」或切换「显示全部」挑选'}
               </span>
             ) : (
               visible.map((m) => {
@@ -137,11 +167,11 @@ const RelayModelPicker: React.FC<{
                     onClick={() => toggle(m.id)}
                     style={{
                       border: active ? '1px solid #82151F' : '1px solid rgba(130,21,31,0.16)',
-                      background: active ? 'rgba(130,21,31,0.12)' : 'rgba(255,255,255,0.85)',
+                      background: active ? 'rgba(130,21,31,0.12)' : 'rgba(255,255,255,0.88)',
                       color: active ? '#82151F' : '#1a1113',
                       borderRadius: 999,
-                      padding: '4px 10px',
-                      fontSize: 12,
+                      padding: '3.5px 10px',
+                      fontSize: 11.5,
                       fontWeight: active ? 700 : 500,
                       cursor: 'pointer',
                     }}
@@ -211,8 +241,12 @@ export const AdminConsoleView: React.FC<{
   const [nuRelayUrl, setNuRelayUrl] = useState('https://api.hanrouter.ai/v1');
   const [nuRelayKey, setNuRelayKey] = useState('');
   const [nuAutoSyncAll, setNuAutoSyncAll] = useState(true);
+  const [nuAutoSyncImg, setNuAutoSyncImg] = useState(true);
+  const [nuAutoSyncVid, setNuAutoSyncVid] = useState(true);
   const [nuFetchedModels, setNuFetchedModels] = useState<AllowedModelSpec[]>([]);
   const [nuSelectedIds, setNuSelectedIds] = useState<string[]>([]);
+  const [nuImgIds, setNuImgIds] = useState<string[]>([]);
+  const [nuVidIds, setNuVidIds] = useState<string[]>([]);
   const [nuFetchingModels, setNuFetchingModels] = useState(false);
   const [nuFetchErr, setNuFetchErr] = useState<string | null>(null);
   const [nuDailyQuota, setNuDailyQuota] = useState(20);
@@ -223,8 +257,12 @@ export const AdminConsoleView: React.FC<{
   const [erUrl, setErUrl] = useState('');
   const [erKey, setErKey] = useState('');
   const [erAutoSyncAll, setErAutoSyncAll] = useState(true);
+  const [erAutoSyncImg, setErAutoSyncImg] = useState(true);
+  const [erAutoSyncVid, setErAutoSyncVid] = useState(true);
   const [erFetchedModels, setErFetchedModels] = useState<AllowedModelSpec[]>([]);
   const [erSelectedIds, setErSelectedIds] = useState<string[]>([]);
+  const [erImgIds, setErImgIds] = useState<string[]>([]);
+  const [erVidIds, setErVidIds] = useState<string[]>([]);
   const [erFetchingModels, setErFetchingModels] = useState(false);
   const [erFetchErr, setErFetchErr] = useState<string | null>(null);
   const [erDaily, setErDaily] = useState(20);
@@ -244,7 +282,6 @@ export const AdminConsoleView: React.FC<{
       const [ov, uRes] = await Promise.all([api.adminOverview(), api.adminUsers()]);
       setOverview(ov);
       setUsers(uRes.users);
-      if (tab === 'assets') setAdminAssets((await api.listAssets()).assets);
       if (tab === 'sessions') setSessions((await api.adminSessions()).sessions);
       if (tab === 'releases') setReleases((await api.adminReleases()).releases);
       if (tab === 'audit') setLogs((await api.adminAudit()).logs);
@@ -283,6 +320,8 @@ export const AdminConsoleView: React.FC<{
       setErFetchedModels(res.models);
       const validSet = new Set(res.models.map((m) => m.id));
       setErSelectedIds((prev) => prev.filter((id) => validSet.has(id)));
+      setErImgIds((prev) => prev.filter((id) => validSet.has(id)));
+      setErVidIds((prev) => prev.filter((id) => validSet.has(id)));
     } catch (err) {
       setErFetchErr((err as Error).message);
     } finally {
@@ -295,7 +334,13 @@ export const AdminConsoleView: React.FC<{
     try {
       const chosenModels = nuAutoSyncAll
         ? []
-        : nuSelectedIds.map((id) => nuFetchedModels.find((m) => m.id === id) || { id, displayName: id, input: ['text'] as Array<'text' | 'image'> });
+        : nuSelectedIds.map((id) => nuFetchedModels.find((m) => m.id === id) || { id, displayName: id, input: ['text'] as Array<'text' | 'image'>, modality: 'chat' as const });
+      const chosenImgModels = nuAutoSyncImg
+        ? []
+        : nuImgIds.map((id) => nuFetchedModels.find((m) => m.id === id) || { id, displayName: id, modality: 'image' as const });
+      const chosenVidModels = nuAutoSyncVid
+        ? []
+        : nuVidIds.map((id) => nuFetchedModels.find((m) => m.id === id) || { id, displayName: id, modality: 'video' as const });
       await api.adminCreateUser({
         username: nuUsername,
         password: nuPassword,
@@ -307,10 +352,12 @@ export const AdminConsoleView: React.FC<{
         relayBaseUrl: nuRelayUrl,
         relayKey: nuRelayKey,
         allowedModels: chosenModels,
+        allowedImageModels: chosenImgModels,
+        allowedVideoModels: chosenVidModels,
         dailyQuotaUsd: Number(nuDailyQuota),
         monthlyQuotaUsd: Number(nuMonthlyQuota),
       });
-      onNotify(`员工账号「${nuUsername}」创建成功，中转站 Key 已加密绑定在服务端`);
+      onNotify(`员工账号「${nuUsername}」创建成功，对话 / 图片 / 视频模型与 Key 已加密绑定在服务端`);
       setShowNewUser(false);
       setNuUsername('');
       setNuPassword('');
@@ -318,6 +365,8 @@ export const AdminConsoleView: React.FC<{
       setNuRelayKey('');
       setNuFetchedModels([]);
       setNuSelectedIds([]);
+      setNuImgIds([]);
+      setNuVidIds([]);
       await loadAll();
     } catch (err) {
       onNotify((err as Error).message, true);
@@ -328,9 +377,15 @@ export const AdminConsoleView: React.FC<{
     setEditRelayTarget(item);
     setErUrl(item.relayBinding.relayBaseUrl);
     setErKey('');
-    const existingIds = item.relayBinding.allowedModels.map((m) => m.id);
+    const existingIds = (item.relayBinding.allowedModels || []).map((m) => m.id);
+    const existingImgIds = (item.relayBinding.allowedImageModels || []).map((m) => m.id);
+    const existingVidIds = (item.relayBinding.allowedVideoModels || []).map((m) => m.id);
     setErAutoSyncAll(existingIds.length === 0);
+    setErAutoSyncImg(existingImgIds.length === 0);
+    setErAutoSyncVid(existingVidIds.length === 0);
     setErSelectedIds(existingIds);
+    setErImgIds(existingImgIds);
+    setErVidIds(existingVidIds);
     setErFetchedModels([]);
     setErFetchErr(null);
     setErDaily(item.relayBinding.dailyQuotaUsd);
@@ -346,16 +401,26 @@ export const AdminConsoleView: React.FC<{
     try {
       const chosenModels = erAutoSyncAll
         ? []
-        : erSelectedIds.map((id) => erFetchedModels.find((m) => m.id === id) || { id, displayName: id, input: ['text'] as Array<'text' | 'image'> });
+        : erSelectedIds.map((id) => erFetchedModels.find((m) => m.id === id) || { id, displayName: id, input: ['text'] as Array<'text' | 'image'>, modality: 'chat' as const });
+      const chosenImgModels = erAutoSyncImg
+        ? []
+        : erImgIds.map((id) => erFetchedModels.find((m) => m.id === id) || { id, displayName: id, modality: 'image' as const });
+      const chosenVidModels = erAutoSyncVid
+        ? []
+        : erVidIds.map((id) => erFetchedModels.find((m) => m.id === id) || { id, displayName: id, modality: 'video' as const });
       await api.adminUpdateRelay(editRelayTarget.user.id, {
         relayBaseUrl: erUrl,
         relayKey: erKey.trim() || undefined,
         autoSyncAllModels: erAutoSyncAll,
+        autoSyncImageModels: erAutoSyncImg,
+        autoSyncVideoModels: erAutoSyncVid,
         allowedModels: chosenModels,
+        allowedImageModels: chosenImgModels,
+        allowedVideoModels: chosenVidModels,
         dailyQuotaUsd: Number(erDaily),
         monthlyQuotaUsd: Number(erMonthly),
       });
-      onNotify(`已更新「${editRelayTarget.user.displayName}」的中转站绑定（模型自动同步，零 Key 落地）`);
+      onNotify(`已更新「${editRelayTarget.user.displayName}」的对话 / 图片 / 视频模型与中转站绑定`);
       setEditRelayTarget(null);
       await loadAll();
     } catch (err) {
@@ -494,7 +559,6 @@ export const AdminConsoleView: React.FC<{
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           {[
             { id: 'users' as AdminTab, label: '账号与中转站 Key', icon: <Users size={14} />, badge: 0 },
-            { id: 'assets' as AdminTab, label: '能力审核与云端上架', icon: <Sparkles size={14} />, badge: overview?.assetsPendingReview || 0 },
             { id: 'sessions' as AdminTab, label: '在线设备会话', icon: <Laptop size={14} />, badge: 0 },
             { id: 'releases' as AdminTab, label: 'DSH 内核增量发版', icon: <PackageCheck size={14} />, badge: 0 },
             { id: 'audit' as AdminTab, label: '安全审计日志', icon: <Activity size={14} />, badge: 0 },
@@ -592,9 +656,9 @@ export const AdminConsoleView: React.FC<{
                   </td>
                   <td>
                     <div style={{ fontSize: 12 }}>
-                      {relayBinding.allowedModels.length === 0
-                        ? '自动同步该 Key 全部模型'
-                        : `${relayBinding.allowedModels.length} 个指定模型 (${relayBinding.allowedModels.slice(0, 2).map((m) => m.id).join(', ')}${relayBinding.allowedModels.length > 2 ? '…' : ''})`}
+                      对话：{relayBinding.allowedModels.length === 0 ? '自动同步' : `${relayBinding.allowedModels.length} 个`}
+                      {' · '}图片：{(relayBinding.allowedImageModels || []).length === 0 ? '自动识别' : `${relayBinding.allowedImageModels.length} 个`}
+                      {' · '}视频：{(relayBinding.allowedVideoModels || []).length === 0 ? '自动识别' : `${relayBinding.allowedVideoModels.length} 个`}
                     </div>
                     <div style={{ fontSize: 11.5, color: 'var(--ink-muted)', marginTop: 3 }}>
                       今日 ${relayBinding.todaySpendEstUsd.toFixed(2)} / ${relayBinding.dailyQuotaUsd} · 本月 ${relayBinding.monthSpendEstUsd.toFixed(2)} / ${relayBinding.monthlyQuotaUsd}
@@ -631,186 +695,6 @@ export const AdminConsoleView: React.FC<{
           </table>
         </LiquidGlassSurface>
       )}
-
-      {/* Admin Skill / MCP Review & Cloud Management Tab */}
-      {tab === 'assets' && (() => {
-        const pendingList = adminAssets.filter((a) => a.reviewStatus === 'pending' || (a.visibility === 'private' && a.trustLevel === 'unverified'));
-        const filteredList = adminAssets.filter((a) => {
-          if (assetFilter === 'all') return true;
-          if (assetFilter === 'pending') return a.reviewStatus === 'pending' || a.trustLevel === 'unverified';
-          return a.visibility === assetFilter;
-        });
-        const typeLabel = (t: string) =>
-          t === 'skill' ? 'Skill' : t === 'mcp_remote' ? '云端 MCP' : t === 'mcp_local' ? '本地 MCP' : 'Windows CLI';
-        const visLabel = (v: AssetVisibility) =>
-          v === 'official' ? '官方全员必装' : v === 'team' ? '团队市场已上架' : '员工私有';
-
-        return (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-            {/* Pending Review Queue */}
-            <LiquidGlassSurface role="card" padding="20px">
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <ShieldAlert size={18} color="#82151F" />
-                  <h4 style={{ margin: 0, fontSize: 16, color: '#82151F' }}>
-                    待审核员工上传（审核通过即上架云端，员工客户端自动安装）
-                  </h4>
-                </div>
-                <span className="hanton-badge hanton-badge--warn">待处理 {pendingList.length} 项</span>
-              </div>
-
-              {pendingList.length === 0 ? (
-                <div style={{ fontSize: 13, color: 'var(--ink-muted)', padding: '12px 0' }}>
-                  当前没有待审核的员工 Skill / MCP 上传。员工在市场上传并提交审核后，将自动出现在这里。
-                </div>
-              ) : (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                  {pendingList.map((a) => (
-                    <div
-                      key={a.id}
-                      style={{
-                        padding: '14px 16px',
-                        borderRadius: 16,
-                        background: 'rgba(255,255,255,0.68)',
-                        border: '1px solid rgba(130,21,31,0.14)',
-                        display: 'flex',
-                        flexWrap: 'wrap',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        gap: 12,
-                      }}
-                    >
-                      <div style={{ minWidth: 240, flex: 1 }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                          <span className="hanton-badge hanton-badge--official">{typeLabel(a.type)}</span>
-                          <strong style={{ fontSize: 15 }}>{a.name}</strong>
-                          <span className="hanton-code">{a.slug}</span>
-                          {a.reviewStatus === 'pending' && <span className="hanton-badge hanton-badge--warn">已申请上架</span>}
-                        </div>
-                        <div style={{ fontSize: 12.5, color: 'var(--ink-secondary)', marginTop: 4 }}>
-                          上传员工：<strong>{a.ownerName}</strong> · v{a.latestVersion} · {a.description || '无描述'}
-                        </div>
-                      </div>
-                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                        <button className="hanton-btn hanton-btn--glass" style={{ padding: '6px 12px', fontSize: 12 }} onClick={() => void handlePreviewAdminAsset(a.id)}>
-                          <Eye size={13} /> 审查内容
-                        </button>
-                        <button
-                          className="hanton-btn hanton-btn--primary"
-                          style={{ padding: '6px 12px', fontSize: 12 }}
-                          onClick={() => void handleAdminReviewAsset(a, 'approve_team')}
-                        >
-                          <CheckCircle2 size={13} /> 通过并上架团队市场
-                        </button>
-                        <button
-                          className="hanton-btn hanton-btn--glass"
-                          style={{ padding: '6px 12px', fontSize: 12, borderColor: '#82151F', color: '#82151F' }}
-                          onClick={() => void handleAdminReviewAsset(a, 'approve_official')}
-                        >
-                          通过并全员自动安装
-                        </button>
-                        <button
-                          className="hanton-btn hanton-btn--danger"
-                          style={{ padding: '6px 10px', fontSize: 12 }}
-                          onClick={() => void handleAdminReviewAsset(a, 'reject')}
-                        >
-                          驳回
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </LiquidGlassSurface>
-
-            {/* All Cloud Assets Management Table */}
-            <LiquidGlassSurface role="card" padding="18px 20px" style={{ overflowX: 'auto' }}>
-              <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginBottom: 14 }}>
-                <h4 style={{ margin: 0, fontSize: 15.5, color: '#82151F' }}>云端 Skill / MCP / CLI 全量管理</h4>
-                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                  {[
-                    { id: 'all' as const, label: `全部 (${adminAssets.length})` },
-                    { id: 'official' as const, label: '官方全员必装' },
-                    { id: 'team' as const, label: '团队市场' },
-                    { id: 'private' as const, label: '员工私有' },
-                    { id: 'pending' as const, label: '待审核' },
-                  ].map((f) => (
-                    <button
-                      key={f.id}
-                      className={`hanton-btn ${assetFilter === f.id ? 'hanton-btn--primary' : 'hanton-btn--glass'}`}
-                      style={{ padding: '5px 12px', fontSize: 12 }}
-                      onClick={() => setAssetFilter(f.id)}
-                    >
-                      {f.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <table className="hanton-table">
-                <thead>
-                  <tr>
-                    <th>能力名称 / 标识</th>
-                    <th>类型</th>
-                    <th>上传人</th>
-                    <th>当前状态</th>
-                    <th>云端管理操作</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredList.map((a) => (
-                    <tr key={a.id}>
-                      <td>
-                        <div style={{ fontWeight: 700 }}>{a.name}</div>
-                        <div style={{ fontSize: 11.5, color: 'var(--ink-muted)', marginTop: 2 }}>
-                          <span className="hanton-code">{a.slug}</span> · v{a.latestVersion}
-                        </div>
-                      </td>
-                      <td>
-                        <span className="hanton-badge hanton-badge--private">{typeLabel(a.type)}</span>
-                      </td>
-                      <td>{a.ownerName}</td>
-                      <td>
-                        <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
-                          <span className={`hanton-badge ${a.visibility === 'official' ? 'hanton-badge--official' : a.visibility === 'team' ? 'hanton-badge--team' : 'hanton-badge--private'}`}>
-                            {visLabel(a.visibility)}
-                          </span>
-                          {a.reviewStatus === 'pending' && <span className="hanton-badge hanton-badge--warn">待审核</span>}
-                        </div>
-                      </td>
-                      <td>
-                        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                          <button className="hanton-btn hanton-btn--glass" style={{ padding: '5px 10px', fontSize: 11.5 }} onClick={() => void handlePreviewAdminAsset(a.id)}>
-                            <Eye size={12} /> 查看
-                          </button>
-                          {a.visibility !== 'official' && (
-                            <button className="hanton-btn hanton-btn--primary" style={{ padding: '5px 10px', fontSize: 11.5 }} onClick={() => void handleAdminReviewAsset(a, 'approve_official')}>
-                              全员自动安装
-                            </button>
-                          )}
-                          {a.visibility !== 'team' && (
-                            <button className="hanton-btn hanton-btn--glass" style={{ padding: '5px 10px', fontSize: 11.5 }} onClick={() => void handleAdminReviewAsset(a, 'approve_team')}>
-                              上架团队市场
-                            </button>
-                          )}
-                          {a.visibility !== 'private' && (
-                            <button className="hanton-btn hanton-btn--glass" style={{ padding: '5px 10px', fontSize: 11.5 }} onClick={() => void handleAdminReviewAsset(a, 'delist')}>
-                              下架
-                            </button>
-                          )}
-                          <button className="hanton-btn hanton-btn--danger" style={{ padding: '5px 9px', fontSize: 11.5 }} onClick={() => void handleDeleteAdminAsset(a)}>
-                            <Trash2 size={12} />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </LiquidGlassSurface>
-          </div>
-        );
-      })()}
 
       {/* Active Sessions Tab */}
       {tab === 'sessions' && (
@@ -1054,11 +938,40 @@ export const AdminConsoleView: React.FC<{
                   <input className="hanton-input" type="password" value={nuRelayKey} onChange={(e) => setNuRelayKey(e.target.value)} placeholder="sk-..." />
                 </div>
                 <RelayModelPicker
+                  title="对话模型（Chat / Agent）"
+                  slotModality="chat"
+                  showFetchBtn={true}
                   autoSyncAll={nuAutoSyncAll}
                   onChangeAutoSyncAll={setNuAutoSyncAll}
                   fetchedModels={nuFetchedModels}
                   selectedIds={nuSelectedIds}
                   onChangeSelectedIds={setNuSelectedIds}
+                  fetching={nuFetchingModels}
+                  fetchError={nuFetchErr}
+                  onFetchNow={() => void fetchModelsForNewUser()}
+                />
+                <RelayModelPicker
+                  title="图片模型（一槽生图模型）"
+                  slotModality="image"
+                  showFetchBtn={false}
+                  autoSyncAll={nuAutoSyncImg}
+                  onChangeAutoSyncAll={setNuAutoSyncImg}
+                  fetchedModels={nuFetchedModels}
+                  selectedIds={nuImgIds}
+                  onChangeSelectedIds={setNuImgIds}
+                  fetching={nuFetchingModels}
+                  fetchError={nuFetchErr}
+                  onFetchNow={() => void fetchModelsForNewUser()}
+                />
+                <RelayModelPicker
+                  title="视频模型（一槽生视频模型）"
+                  slotModality="video"
+                  showFetchBtn={false}
+                  autoSyncAll={nuAutoSyncVid}
+                  onChangeAutoSyncAll={setNuAutoSyncVid}
+                  fetchedModels={nuFetchedModels}
+                  selectedIds={nuVidIds}
+                  onChangeSelectedIds={setNuVidIds}
                   fetching={nuFetchingModels}
                   fetchError={nuFetchErr}
                   onFetchNow={() => void fetchModelsForNewUser()}
@@ -1090,7 +1003,7 @@ export const AdminConsoleView: React.FC<{
       {/* Edit Relay Modal */}
       {editRelayTarget && (
         <div style={{ position: 'fixed', inset: 0, zIndex: 100, background: 'rgba(26,17,19,0.34)', backdropFilter: 'blur(8px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
-          <LiquidGlassSurface role="modal" padding="24px" style={{ width: '100%', maxWidth: 520 }}>
+          <LiquidGlassSurface role="modal" padding="24px" style={{ width: '100%', maxWidth: 580, maxHeight: '90vh', overflowY: 'auto' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
               <h3 style={{ margin: 0, color: '#82151F' }}>配置「{editRelayTarget.user.displayName}」的中转站绑定</h3>
               <button className="hanton-btn hanton-btn--glass" style={{ padding: 8 }} onClick={() => setEditRelayTarget(null)}>
@@ -1109,11 +1022,40 @@ export const AdminConsoleView: React.FC<{
                 <input className="hanton-input" type="password" placeholder="输入新的 sk-... Key" value={erKey} onChange={(e) => setErKey(e.target.value)} />
               </div>
               <RelayModelPicker
+                title="对话模型（Chat / Agent）"
+                slotModality="chat"
+                showFetchBtn={true}
                 autoSyncAll={erAutoSyncAll}
                 onChangeAutoSyncAll={setErAutoSyncAll}
                 fetchedModels={erFetchedModels}
                 selectedIds={erSelectedIds}
                 onChangeSelectedIds={setErSelectedIds}
+                fetching={erFetchingModels}
+                fetchError={erFetchErr}
+                onFetchNow={() => void fetchModelsForEditUser(editRelayTarget.user.id)}
+              />
+              <RelayModelPicker
+                title="图片模型（一槽生图模型）"
+                slotModality="image"
+                showFetchBtn={false}
+                autoSyncAll={erAutoSyncImg}
+                onChangeAutoSyncAll={setErAutoSyncImg}
+                fetchedModels={erFetchedModels}
+                selectedIds={erImgIds}
+                onChangeSelectedIds={setErImgIds}
+                fetching={erFetchingModels}
+                fetchError={erFetchErr}
+                onFetchNow={() => void fetchModelsForEditUser(editRelayTarget.user.id)}
+              />
+              <RelayModelPicker
+                title="视频模型（一槽生视频模型）"
+                slotModality="video"
+                showFetchBtn={false}
+                autoSyncAll={erAutoSyncVid}
+                onChangeAutoSyncAll={setErAutoSyncVid}
+                fetchedModels={erFetchedModels}
+                selectedIds={erVidIds}
+                onChangeSelectedIds={setErVidIds}
                 fetching={erFetchingModels}
                 fetchError={erFetchErr}
                 onFetchNow={() => void fetchModelsForEditUser(editRelayTarget.user.id)}

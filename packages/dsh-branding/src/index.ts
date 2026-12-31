@@ -480,6 +480,112 @@ body[data-ds-dark-theme] .hanton-injected-wordmark__brand { color: #f4d8dc; }
   box-shadow: 0 12px 28px -8px rgba(130, 21, 31, 0.55);
 }
 
+/* ==== Composer Dual Media Model Slots (一槽图片模型 + 一槽视频模型) ==== */
+.hanton-media-slots {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-right: 4px;
+  flex-shrink: 0;
+}
+.hanton-media-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  max-width: 146px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(130, 21, 31, 0.16);
+  background: rgba(255, 255, 255, 0.68);
+  backdrop-filter: blur(16px) saturate(165%);
+  -webkit-backdrop-filter: blur(16px) saturate(165%);
+  color: #2b1d20;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.16s ease, border-color 0.16s ease, transform 0.14s ease, box-shadow 0.16s ease;
+  box-shadow: 0 4px 12px -6px rgba(58, 14, 20, 0.18), inset 0 1px 1px rgba(255, 255, 255, 0.85);
+}
+.hanton-media-pill:hover {
+  background: rgba(255, 255, 255, 0.94);
+  border-color: rgba(130, 21, 31, 0.34);
+  box-shadow: 0 6px 16px -6px rgba(130, 21, 31, 0.24), inset 0 1px 1px rgba(255, 255, 255, 0.95);
+}
+.hanton-media-pill:active { transform: scale(0.96); }
+.hanton-media-pill__icon { color: #82151F; display: inline-flex; flex-shrink: 0; }
+.hanton-media-pill__label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hanton-media-pill__caret { opacity: 0.55; flex-shrink: 0; font-size: 10px; }
+body[data-ds-dark-theme] .hanton-media-pill {
+  background: rgba(44, 30, 35, 0.72);
+  color: #f6eaea;
+  border-color: rgba(224, 82, 96, 0.28);
+}
+body[data-ds-dark-theme] .hanton-media-pill__icon { color: #eb6a76; }
+
+#hanton-media-popover {
+  position: fixed;
+  z-index: 260;
+  min-width: 230px;
+  max-width: 310px;
+  max-height: 290px;
+  overflow-y: auto;
+  padding: 6px;
+  border-radius: 18px;
+  background: rgba(255, 252, 252, 0.90);
+  backdrop-filter: blur(28px) saturate(185%);
+  -webkit-backdrop-filter: blur(28px) saturate(185%);
+  border: 1px solid rgba(255, 255, 255, 0.82);
+  box-shadow: 0 22px 54px -16px rgba(58, 14, 20, 0.32), inset 0 1px 1px rgba(255, 255, 255, 0.88);
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', 'Microsoft YaHei UI', sans-serif;
+}
+body[data-ds-dark-theme] #hanton-media-popover {
+  background: rgba(34, 24, 28, 0.92);
+  border-color: rgba(255, 255, 255, 0.14);
+  color: #f6eaea;
+}
+.hanton-media-pop-head {
+  padding: 6px 10px 5px;
+  font-size: 11px;
+  font-weight: 800;
+  color: #82151F;
+  border-bottom: 1px solid rgba(130, 21, 31, 0.09);
+  margin-bottom: 4px;
+}
+.hanton-media-pop-opt {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border: none;
+  border-radius: 11px;
+  background: transparent;
+  color: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+.hanton-media-pop-opt:hover { background: rgba(130, 21, 31, 0.08); }
+.hanton-media-pop-opt.is-active {
+  background: rgba(130, 21, 31, 0.12);
+  color: #82151F;
+  font-weight: 700;
+}
+.hanton-media-pop-empty {
+  padding: 12px 10px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #6e595e;
+}
+
 @media (prefers-reduced-transparency: reduce) {
   [data-hanton-lg] > .hanton-lg-warp {
     backdrop-filter: none !important; filter: none !important; background: rgba(255, 255, 255, 0.94) !important;
@@ -515,9 +621,32 @@ export const BRANDING_OVERLAY_JS = `
     'pptx': 'PPT 演示文稿',
     'pdf': 'PDF 文档处理',
     'skill-creator': '技能创建助手',
+    'hanton-media-studio': '生图与生视频助手',
     'hanton-workplace-guide': '汉顿团队工作流规范',
     'hanton-env-check-cli-guide': '汉顿终端自检 CLI 规范'
   };
+
+  window.__hantonMediaState = window.__hantonMediaState || {
+    imageModel: '',
+    videoModel: '',
+    imageModels: [],
+    videoModels: []
+  };
+
+  if (window.hantonBridge && window.hantonBridge.onMediaStateUpdated) {
+    window.hantonBridge.onMediaStateUpdated(function(st) {
+      window.__hantonMediaState = st || window.__hantonMediaState;
+      renderMediaModelSlots();
+    });
+  }
+  if (window.hantonBridge && window.hantonBridge.getMediaState) {
+    window.hantonBridge.getMediaState().then(function(st) {
+      if (st) {
+        window.__hantonMediaState = st;
+        renderMediaModelSlots();
+      }
+    }).catch(function() {});
+  }
 
   if (window.hantonBridge && window.hantonBridge.onSkillLabelsUpdated) {
     window.hantonBridge.onSkillLabelsUpdated(function(labels) {
@@ -698,6 +827,143 @@ export const BRANDING_OVERLAY_JS = `
     });
   }
   window.__hantonApplyLabels = applySlashChineseLabels;
+
+  // ==== Composer Dual Media Model Slots (一槽图片模型 + 一槽视频模型) ====
+  function closeMediaPopover() {
+    const old = document.getElementById('hanton-media-popover');
+    if (old) old.remove();
+  }
+
+  function shortModelLabel(id, fallback) {
+    if (!id) return fallback;
+    const parts = String(id).split('/');
+    const base = parts[parts.length - 1] || id;
+    return base.length > 16 ? base.slice(0, 15) + '…' : base;
+  }
+
+  function openMediaPopover(kind, anchorBtn) {
+    const existing = document.getElementById('hanton-media-popover');
+    if (existing && existing.dataset.kind === kind) {
+      existing.remove();
+      return;
+    }
+    closeMediaPopover();
+
+    const st = window.__hantonMediaState || { imageModel: '', videoModel: '', imageModels: [], videoModels: [] };
+    const list = kind === 'image' ? (st.imageModels || []) : (st.videoModels || []);
+    const activeId = kind === 'image' ? st.imageModel : st.videoModel;
+    const title = kind === 'image' ? '选择图片生成模型（生图槽）' : '选择视频生成模型（生视频槽）';
+
+    const pop = document.createElement('div');
+    pop.id = 'hanton-media-popover';
+    pop.dataset.kind = kind;
+
+    let html = '<div class="hanton-media-pop-head">' + escHtml(title) + '</div>';
+    if (list.length === 0) {
+      html += '<div class="hanton-media-pop-empty">管理员暂未为当前账号配置' + (kind === 'image' ? '图片' : '视频') + '模型。<br/>请在管理后台「账号与中转站 Key → 配置中转站 Key」中勾选对应模型，保存后自动同步。</div>';
+    } else {
+      html += list.map(function(m) {
+        const isAct = m.id === activeId;
+        return '<button type="button" class="hanton-media-pop-opt ' + (isAct ? 'is-active' : '') + '" data-model-id="' + escHtml(m.id) + '">'
+          + '<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + escHtml(m.displayName || m.id) + '</span>'
+          + (isAct ? '<span style="color:#82151F;font-weight:800;">✓</span>' : '')
+          + '</button>';
+      }).join('');
+    }
+    pop.innerHTML = html;
+    document.body.appendChild(pop);
+
+    // Position cleanly above the anchor pill
+    const rect = anchorBtn.getBoundingClientRect();
+    const popRect = pop.getBoundingClientRect();
+    const left = Math.max(12, Math.min(window.innerWidth - popRect.width - 12, rect.right - popRect.width));
+    const top = Math.max(12, rect.top - popRect.height - 8);
+    pop.style.left = left + 'px';
+    pop.style.top = top + 'px';
+
+    pop.querySelectorAll('[data-model-id]').forEach(function(opt) {
+      opt.addEventListener('click', async function(ev) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        const mid = opt.getAttribute('data-model-id');
+        closeMediaPopover();
+        if (!mid) return;
+        const patch = kind === 'image' ? { imageModel: mid } : { videoModel: mid };
+        window.__hantonMediaState = Object.assign({}, window.__hantonMediaState, patch);
+        renderMediaModelSlots();
+        if (window.hantonBridge && window.hantonBridge.setMediaSelection) {
+          try {
+            const updated = await window.hantonBridge.setMediaSelection(patch);
+            if (updated) window.__hantonMediaState = updated;
+          } catch {}
+        }
+        renderMediaModelSlots();
+        showToast('已切换' + (kind === 'image' ? '图片' : '视频') + '模型：' + mid);
+      });
+    });
+  }
+
+  document.addEventListener('mousedown', function(ev) {
+    const pop = document.getElementById('hanton-media-popover');
+    if (!pop) return;
+    const t = ev.target;
+    if (t && t.closest && (t.closest('#hanton-media-popover') || t.closest('.hanton-media-pill'))) return;
+    closeMediaPopover();
+  }, true);
+
+  function renderMediaModelSlots() {
+    const st = window.__hantonMediaState || { imageModel: '', videoModel: '', imageModels: [], videoModels: [] };
+    document.querySelectorAll('[data-composer-card] [class*="_standardControls"]').forEach(function(ctrl) {
+      let wrap = ctrl.querySelector(':scope > .hanton-media-slots');
+      if (!wrap) {
+        wrap = document.createElement('div');
+        wrap.className = 'hanton-media-slots';
+        const imgBtn = document.createElement('button');
+        imgBtn.type = 'button';
+        imgBtn.className = 'hanton-media-pill';
+        imgBtn.dataset.hantonMediaSlot = 'image';
+        imgBtn.addEventListener('mousedown', function(ev) { ev.preventDefault(); });
+        imgBtn.addEventListener('click', function(ev) {
+          ev.preventDefault(); ev.stopPropagation();
+          openMediaPopover('image', imgBtn);
+        });
+
+        const vidBtn = document.createElement('button');
+        vidBtn.type = 'button';
+        vidBtn.className = 'hanton-media-pill';
+        vidBtn.dataset.hantonMediaSlot = 'video';
+        vidBtn.addEventListener('mousedown', function(ev) { ev.preventDefault(); });
+        vidBtn.addEventListener('click', function(ev) {
+          ev.preventDefault(); ev.stopPropagation();
+          openMediaPopover('video', vidBtn);
+        });
+
+        wrap.appendChild(imgBtn);
+        wrap.appendChild(vidBtn);
+        const modelDiv = ctrl.querySelector(':scope > [class*="_model"]');
+        if (modelDiv) ctrl.insertBefore(wrap, modelDiv);
+        else ctrl.prepend(wrap);
+      }
+
+      const imgBtn = wrap.querySelector('[data-hanton-media-slot="image"]');
+      const vidBtn = wrap.querySelector('[data-hanton-media-slot="video"]');
+      if (imgBtn) {
+        const imgName = shortModelLabel(st.imageModel, (st.imageModels && st.imageModels.length > 0) ? st.imageModels[0].id : '图片模型');
+        imgBtn.title = st.imageModel ? ('当前生图模型：' + st.imageModel + '（点击切换）') : '点击选择图片模型';
+        imgBtn.innerHTML = '<span class="hanton-media-pill__icon"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg></span>'
+          + '<span class="hanton-media-pill__label">' + escHtml(imgName) + '</span>'
+          + '<span class="hanton-media-pill__caret">▾</span>';
+      }
+      if (vidBtn) {
+        const vidName = shortModelLabel(st.videoModel, (st.videoModels && st.videoModels.length > 0) ? st.videoModels[0].id : '视频模型');
+        vidBtn.title = st.videoModel ? ('当前生视频模型：' + st.videoModel + '（点击切换）') : '点击选择视频模型';
+        vidBtn.innerHTML = '<span class="hanton-media-pill__icon"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2.5"/></svg></span>'
+          + '<span class="hanton-media-pill__label">' + escHtml(vidName) + '</span>'
+          + '<span class="hanton-media-pill__caret">▾</span>';
+      }
+    });
+  }
+  window.__hantonRenderMediaSlots = renderMediaModelSlots;
 
   // ==== Native Liquid Glass 「插件中心」 ====
   let pcOpen = false;
@@ -1236,7 +1502,13 @@ export const BRANDING_OVERLAY_JS = `
     });
 
     applySlashChineseLabels();
+    renderMediaModelSlots();
   }
+
+  window.__hantonShowToast = showToast;
+  window.__hantonRefreshPluginCenter = function() {
+    if (pcOpen) void refreshPluginCenter();
+  };
 
   applyBrandingAndGlass();
   let scheduled = false;

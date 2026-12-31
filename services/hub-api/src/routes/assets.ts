@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import type {
+  AssetDispatchMode,
   AssetManifest,
   AssetReviewStatus,
   AssetSummary,
@@ -14,6 +15,7 @@ import type { DbPool } from '../db.js';
 import { getAuth, iso, requireAdmin, requireAuth } from '../auth-middleware.js';
 import { encryptSecret, randomId, sha256Hex } from '../security.js';
 import { writeAudit } from '../db.js';
+import { computeSignalTargets, publishSyncSignal } from '../signal-hub.js';
 
 const SLUG_RE = /^[a-z0-9][a-z0-9-_]{1,62}$/;
 const SCRIPT_EXT_RE = /\.(sh|bash|zsh|ps1|bat|cmd|py|js|mjs|cjs|ts|exe|dll|msi)$/i;
@@ -30,6 +32,9 @@ interface AssetJoinRow {
   trust_level: AssetTrustLevel;
   review_status: AssetReviewStatus | null;
   review_note: string | null;
+  dispatch_mode: AssetDispatchMode | null;
+  dispatch_user_ids: string[] | null;
+  dispatch_revision: number | null;
   linked_skill_id: string | null;
   linked_skill_slug: string | null;
   download_count: number;
@@ -44,12 +49,16 @@ interface AssetJoinRow {
 }
 
 function canViewAsset(
-  row: { visibility: string; owner_id: string },
+  row: { visibility: string; owner_id: string; dispatch_mode?: string | null; dispatch_user_ids?: string[] | null },
   userId: string,
   role: 'admin' | 'member',
 ): boolean {
   if (role === 'admin') return true;
   if (row.owner_id === userId) return true;
+  if (row.dispatch_mode === 'all') return true;
+  if (row.dispatch_mode === 'selected' && Array.isArray(row.dispatch_user_ids) && row.dispatch_user_ids.includes(userId)) {
+    return true;
+  }
   return row.visibility === 'official' || row.visibility === 'team';
 }
 
@@ -66,6 +75,9 @@ function mapAssetRow(row: AssetJoinRow): AssetSummary {
     trustLevel: row.trust_level,
     reviewStatus: row.review_status || 'none',
     reviewNote: row.review_note || '',
+    dispatchMode: (row.dispatch_mode || 'none') as AssetDispatchMode,
+    dispatchUserIds: Array.isArray(row.dispatch_user_ids) ? row.dispatch_user_ids : [],
+    dispatchRevision: Number(row.dispatch_revision || 1),
     linkedSkillId: row.linked_skill_id,
     linkedSkillSlug: row.linked_skill_slug,
     latestVersion: row.latest_version || '1.0.0',
@@ -283,6 +295,24 @@ export function registerAssetRoutes(app: FastifyInstance, pool: DbPool, config: 
         : submitForReview
           ? 'pending'
           : 'none';
+    const rawDispatchMode = fields.dispatchMode as AssetDispatchMode | undefined;
+    let dispatchMode: AssetDispatchMode = 'none';
+    let dispatchUserIds: string[] = [];
+    if (auth.user.role === 'admin') {
+      if (rawDispatchMode === 'all' || rawDispatchMode === 'selected' || rawDispatchMode === 'none') {
+        dispatchMode = rawDispatchMode;
+      } else {
+        dispatchMode = visibility === 'official' || visibility === 'team' ? 'all' : 'none';
+      }
+      if (dispatchMode === 'selected' && fields.dispatchUserIds) {
+        try {
+          const parsed = JSON.parse(fields.dispatchUserIds);
+          if (Array.isArray(parsed)) dispatchUserIds = [...new Set(parsed.map(String).filter(Boolean))];
+        } catch {
+          // ignore malformed array
+        }
+      }
+    }
     const linkedSkillId = fields.linkedSkillId?.trim() || null;
 
     let manifest: Record<string, unknown> = {};
@@ -364,9 +394,22 @@ export function registerAssetRoutes(app: FastifyInstance, pool: DbPool, config: 
     const versionId = randomId('ver');
 
     await pool.query(
-      `INSERT INTO assets (id, type, slug, name, description, owner_id, visibility, trust_level, review_status, review_note, linked_skill_id)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, '', $10)`,
-      [assetId, type, slug, name, description, auth.user.id, visibility, trustLevel, reviewStatus, linkedSkillId],
+      `INSERT INTO assets (id, type, slug, name, description, owner_id, visibility, trust_level, review_status, review_note, dispatch_mode, dispatch_user_ids, dispatch_revision, linked_skill_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, '', $10, $11::jsonb, 1, $12)`,
+      [
+        assetId,
+        type,
+        slug,
+        name,
+        description,
+        auth.user.id,
+        visibility,
+        trustLevel,
+        reviewStatus,
+        dispatchMode,
+        JSON.stringify(dispatchUserIds),
+        linkedSkillId,
+      ],
     );
 
     await pool.query(
@@ -409,11 +452,308 @@ export function registerAssetRoutes(app: FastifyInstance, pool: DbPool, config: 
       assetId,
       assetSlug: slug,
       eventType: 'asset_upload',
-      meta: { type, version, visibility, hasScripts, sha256: digest },
+      meta: { type, version, visibility, dispatchMode, dispatchUserIdsCount: dispatchUserIds.length, hasScripts, sha256: digest },
     });
 
-    return reply.code(201).send({ id: assetId, slug, version, sha256: digest, visibility, trustLevel, reviewStatus });
+    const sigTargets =
+      dispatchMode === 'all'
+        ? 'all'
+        : dispatchMode === 'selected'
+          ? [...new Set([auth.user.id, ...dispatchUserIds])]
+          : [auth.user.id];
+    const sig = publishSyncSignal({
+      targetUserIds: sigTargets,
+      reason: dispatchMode !== 'none' ? 'dispatch' : 'asset_update',
+      assetId,
+      assetSlug: slug,
+      assetName: name,
+      assetType: type,
+      message: dispatchMode !== 'none' ? `收到管理员新下发：${name}` : `新上传能力已同步：${name}`,
+    });
+
+    return reply.code(201).send({
+      id: assetId,
+      slug,
+      version,
+      sha256: digest,
+      visibility,
+      trustLevel,
+      reviewStatus,
+      dispatchMode,
+      dispatchUserIds,
+      notifiedClients: sig.notifiedClients,
+    });
   });
+
+  // Update an existing Skill / MCP content & publish a new version + instant client update signal
+  app.put<{
+    Params: { id: string };
+    Body: {
+      name?: string;
+      description?: string;
+      version?: string;
+      changelog?: string;
+      skillMarkdown?: string;
+      manifest?: Record<string, unknown>;
+    };
+  }>('/api/v1/assets/:id', { preHandler: requireAuth(pool, config) }, async (req, reply) => {
+    const auth = getAuth(req);
+    const res = await pool.query<{
+      id: string;
+      type: AssetType;
+      slug: string;
+      name: string;
+      description: string;
+      owner_id: string;
+      dispatch_mode: AssetDispatchMode;
+      dispatch_user_ids: string[] | null;
+    }>('SELECT id, type, slug, name, description, owner_id, dispatch_mode, dispatch_user_ids FROM assets WHERE id = $1 OR slug = $1', [
+      req.params.id,
+    ]);
+    const asset = res.rows[0];
+    if (!asset) return reply.code(404).send({ error: 'NOT_FOUND', message: '资产不存在' });
+    if (auth.user.role !== 'admin' && asset.owner_id !== auth.user.id) {
+      return reply.code(403).send({ error: 'FORBIDDEN', message: '仅上传者或管理员可更新' });
+    }
+
+    const body = req.body || {};
+    const nextName = body.name !== undefined ? String(body.name).trim() || asset.name : asset.name;
+    const nextDesc = body.description !== undefined ? String(body.description).trim() : asset.description;
+    const changelog = String(body.changelog || '内容更新').trim();
+
+    const latestVerRes = await pool.query<{
+      version: string;
+      storage_key: string | null;
+      has_scripts: boolean;
+      manifest: Record<string, unknown>;
+    }>('SELECT version, storage_key, has_scripts, manifest FROM asset_versions WHERE asset_id = $1 ORDER BY created_at DESC LIMIT 1', [
+      asset.id,
+    ]);
+    const latestVer = latestVerRes.rows[0];
+
+    const autoBump = (v: string): string => {
+      const m = v.match(/^(\d+)\.(\d+)\.(\d+)$/);
+      return m ? `${m[1]}.${m[2]}.${Number(m[3]) + 1}` : `${v}-${Date.now().toString().slice(-4)}`;
+    };
+    let nextVersion = String(body.version || '').trim() || autoBump(latestVer?.version || '1.0.0');
+    const verConflict = await pool.query('SELECT id FROM asset_versions WHERE asset_id = $1 AND version = $2', [
+      asset.id,
+      nextVersion,
+    ]);
+    if (verConflict.rows.length > 0) {
+      nextVersion = autoBump(nextVersion);
+    }
+
+    let nextStorageKey = latestVer?.storage_key || null;
+    let nextManifest: Record<string, unknown> = { ...(latestVer?.manifest || {}), ...(body.manifest || {}) };
+    let payloadBuf: Buffer;
+
+    if (asset.type === 'skill' && typeof body.skillMarkdown === 'string' && body.skillMarkdown.trim()) {
+      const markdown = body.skillMarkdown;
+      nextStorageKey = `skill/${asset.slug}-${nextVersion}-${Date.now()}.md`;
+      const fullPath = path.join(config.blobsDir, nextStorageKey);
+      fs.mkdirSync(path.dirname(fullPath), { recursive: true });
+      fs.writeFileSync(fullPath, markdown, 'utf8');
+      payloadBuf = Buffer.from(markdown, 'utf8');
+      nextManifest = { ...nextManifest, entryFile: 'SKILL.md', skillMarkdown: markdown };
+    } else {
+      payloadBuf = Buffer.from(JSON.stringify(nextManifest), 'utf8');
+    }
+
+    const digest = sha256Hex(payloadBuf);
+    await pool.query(
+      `INSERT INTO asset_versions (id, asset_id, version, storage_key, sha256, size_bytes, has_scripts, manifest, changelog)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9)`,
+      [
+        randomId('ver'),
+        asset.id,
+        nextVersion,
+        nextStorageKey,
+        digest,
+        payloadBuf.length,
+        Boolean(latestVer?.has_scripts),
+        JSON.stringify(nextManifest),
+        changelog,
+      ],
+    );
+
+    await pool.query(
+      'UPDATE assets SET name = $1, description = $2, dispatch_revision = dispatch_revision + 1, updated_at = NOW() WHERE id = $3',
+      [nextName, nextDesc, asset.id],
+    );
+
+    const targets = computeSignalTargets(
+      asset.dispatch_mode,
+      Array.isArray(asset.dispatch_user_ids) ? asset.dispatch_user_ids : [],
+      asset.dispatch_mode,
+      Array.isArray(asset.dispatch_user_ids) ? asset.dispatch_user_ids : [],
+      [asset.owner_id],
+    );
+    const sig = publishSyncSignal({
+      targetUserIds: targets,
+      reason: 'asset_update',
+      assetId: asset.id,
+      assetSlug: asset.slug,
+      assetName: nextName,
+      assetType: asset.type,
+      message: `「${nextName}」已发布更新 v${nextVersion}，客户端正在自动拉取安装`,
+    });
+
+    await writeAudit(pool, {
+      userId: auth.user.id,
+      username: auth.user.username,
+      assetId: asset.id,
+      assetSlug: asset.slug,
+      eventType: 'asset_upload',
+      meta: { action: 'update_version', version: nextVersion, notifiedClients: sig.notifiedClients },
+    });
+
+    return reply.send({ ok: true, id: asset.id, version: nextVersion, sha256: digest, notifiedClients: sig.notifiedClients });
+  });
+
+  // Admin dispatch controller: choose 'all' | 'selected' (with user IDs) | 'none' and push real-time SSE signal!
+  app.put<{
+    Params: { id: string };
+    Body: {
+      dispatchMode: AssetDispatchMode;
+      dispatchUserIds?: string[];
+    };
+  }>('/api/v1/admin/assets/:id/dispatch', { preHandler: requireAdmin(pool, config) }, async (req, reply) => {
+    const auth = getAuth(req);
+    const res = await pool.query<{
+      id: string;
+      type: AssetType;
+      slug: string;
+      name: string;
+      visibility: AssetVisibility;
+      trust_level: AssetTrustLevel;
+      review_status: AssetReviewStatus | null;
+      dispatch_mode: AssetDispatchMode | null;
+      dispatch_user_ids: string[] | null;
+    }>('SELECT id, type, slug, name, visibility, trust_level, review_status, dispatch_mode, dispatch_user_ids FROM assets WHERE id = $1 OR slug = $1', [
+      req.params.id,
+    ]);
+    const asset = res.rows[0];
+    if (!asset) return reply.code(404).send({ error: 'NOT_FOUND', message: '资产不存在' });
+
+    const nextMode: AssetDispatchMode =
+      req.body?.dispatchMode === 'all' || req.body?.dispatchMode === 'selected' ? req.body.dispatchMode : 'none';
+    const nextUserIds =
+      nextMode === 'selected' && Array.isArray(req.body?.dispatchUserIds)
+        ? [...new Set(req.body.dispatchUserIds.map(String).filter(Boolean))]
+        : [];
+
+    if (nextMode === 'selected' && nextUserIds.length === 0) {
+      return reply.code(400).send({ error: 'EMPTY_TARGETS', message: '选择指定人员下发时，请至少勾选 1 名员工' });
+    }
+
+    const oldMode = (asset.dispatch_mode || 'none') as AssetDispatchMode;
+    const oldUserIds = Array.isArray(asset.dispatch_user_ids) ? asset.dispatch_user_ids : [];
+
+    const nextTrust: AssetTrustLevel = nextMode !== 'none' ? 'verified' : asset.trust_level;
+    const nextReview: AssetReviewStatus = nextMode !== 'none' ? 'approved' : asset.review_status || 'none';
+    const nextVis: AssetVisibility =
+      nextMode === 'all' ? 'official' : nextMode === 'selected' ? 'team' : asset.visibility === 'official' ? 'team' : asset.visibility;
+
+    await pool.query(
+      `UPDATE assets
+       SET dispatch_mode = $1,
+           dispatch_user_ids = $2::jsonb,
+           dispatch_revision = dispatch_revision + 1,
+           trust_level = $3,
+           review_status = $4,
+           visibility = $5,
+           updated_at = NOW()
+       WHERE id = $6`,
+      [nextMode, JSON.stringify(nextUserIds), nextTrust, nextReview, nextVis, asset.id],
+    );
+
+    const signalTargets = computeSignalTargets(oldMode, oldUserIds, nextMode, nextUserIds);
+    const sig = publishSyncSignal({
+      targetUserIds: signalTargets,
+      reason: 'dispatch',
+      assetId: asset.id,
+      assetSlug: asset.slug,
+      assetName: asset.name,
+      assetType: asset.type,
+      message:
+        nextMode === 'all'
+          ? `管理员已全员下发「${asset.name}」，客户端正在自动拉取安装`
+          : nextMode === 'selected'
+            ? `管理员已向指定员工下发「${asset.name}」，客户端正在自动拉取安装`
+            : `管理员已停止下发「${asset.name}」，客户端正在同步更新`,
+    });
+
+    await writeAudit(pool, {
+      userId: auth.user.id,
+      username: auth.user.username,
+      assetId: asset.id,
+      assetSlug: asset.slug,
+      eventType: 'asset_dispatch',
+      meta: { oldMode, nextMode, targetCount: nextUserIds.length, notifiedClients: sig.notifiedClients },
+    });
+
+    return reply.send({
+      ok: true,
+      id: asset.id,
+      dispatchMode: nextMode,
+      dispatchUserIds: nextUserIds,
+      revision: sig.revision,
+      notifiedClients: sig.notifiedClients,
+    });
+  });
+
+  // Admin manual push-update signal for an already dispatched Skill / MCP
+  app.post<{ Params: { id: string } }>(
+    '/api/v1/admin/assets/:id/push-signal',
+    { preHandler: requireAdmin(pool, config) },
+    async (req, reply) => {
+      const auth = getAuth(req);
+      const res = await pool.query<{
+        id: string;
+        type: AssetType;
+        slug: string;
+        name: string;
+        dispatch_mode: AssetDispatchMode | null;
+        dispatch_user_ids: string[] | null;
+      }>('SELECT id, type, slug, name, dispatch_mode, dispatch_user_ids FROM assets WHERE id = $1 OR slug = $1', [
+        req.params.id,
+      ]);
+      const asset = res.rows[0];
+      if (!asset) return reply.code(404).send({ error: 'NOT_FOUND', message: '资产不存在' });
+
+      const mode = (asset.dispatch_mode || 'none') as AssetDispatchMode;
+      const userIds = Array.isArray(asset.dispatch_user_ids) ? asset.dispatch_user_ids : [];
+      if (mode === 'none') {
+        return reply.code(400).send({ error: 'NOT_DISPATCHED', message: '该能力尚未配置下发对象，请先点击「选择下发」' });
+      }
+
+      await pool.query('UPDATE assets SET dispatch_revision = dispatch_revision + 1, updated_at = NOW() WHERE id = $1', [
+        asset.id,
+      ]);
+
+      const sig = publishSyncSignal({
+        targetUserIds: mode === 'all' ? 'all' : userIds,
+        reason: 'asset_update',
+        assetId: asset.id,
+        assetSlug: asset.slug,
+        assetName: asset.name,
+        assetType: asset.type,
+        message: `管理员推送了「${asset.name}」的更新信号，客户端正在自动同步安装`,
+      });
+
+      await writeAudit(pool, {
+        userId: auth.user.id,
+        username: auth.user.username,
+        assetId: asset.id,
+        assetSlug: asset.slug,
+        eventType: 'asset_dispatch',
+        meta: { action: 'push_signal', mode, notifiedClients: sig.notifiedClients },
+      });
+
+      return reply.send({ ok: true, revision: sig.revision, notifiedClients: sig.notifiedClients });
+    },
+  );
 
   // Employee submits an existing private asset for Admin review & cloud publication
   app.post<{ Params: { id: string } }>(
@@ -454,11 +794,15 @@ export function registerAssetRoutes(app: FastifyInstance, pool: DbPool, config: 
       const { assetId, enabled } = req.body || {};
       const res = await pool.query<{
         id: string;
+        type: AssetType;
         slug: string;
+        name: string;
         owner_id: string;
         visibility: string;
+        dispatch_mode: string | null;
+        dispatch_user_ids: string[] | null;
         linked_skill_id: string | null;
-      }>('SELECT id, slug, owner_id, visibility, linked_skill_id FROM assets WHERE id = $1 OR slug = $1', [assetId]);
+      }>('SELECT id, type, slug, name, owner_id, visibility, dispatch_mode, dispatch_user_ids, linked_skill_id FROM assets WHERE id = $1 OR slug = $1', [assetId]);
       const asset = res.rows[0];
       if (!asset || !canViewAsset(asset, auth.user.id, auth.user.role)) {
         return reply.code(404).send({ error: 'NOT_FOUND', message: '资产不存在或无权订阅' });
@@ -489,6 +833,16 @@ export function registerAssetRoutes(app: FastifyInstance, pool: DbPool, config: 
         meta: { enabled: Boolean(enabled) },
       });
 
+      publishSyncSignal({
+        targetUserIds: [auth.user.id],
+        reason: 'dispatch',
+        assetId: asset.id,
+        assetSlug: asset.slug,
+        assetName: asset.name,
+        assetType: asset.type,
+        message: enabled ? `已启用「${asset.name}」，客户端正在自动安装` : `已停用「${asset.name}」，客户端正在同步`,
+      });
+
       return reply.send({ ok: true, assetId: asset.id, enabled: Boolean(enabled) });
     },
   );
@@ -498,8 +852,8 @@ export function registerAssetRoutes(app: FastifyInstance, pool: DbPool, config: 
     { preHandler: requireAuth(pool, config) },
     async (req, reply) => {
       const auth = getAuth(req);
-      const res = await pool.query<{ id: string; type: string; owner_id: string; visibility: string }>(
-        'SELECT id, type, owner_id, visibility FROM assets WHERE id = $1 OR slug = $1',
+      const res = await pool.query<{ id: string; type: string; owner_id: string; visibility: string; dispatch_mode: string | null; dispatch_user_ids: string[] | null }>(
+        'SELECT id, type, owner_id, visibility, dispatch_mode, dispatch_user_ids FROM assets WHERE id = $1 OR slug = $1',
         [req.params.id],
       );
       const asset = res.rows[0];
@@ -539,8 +893,8 @@ export function registerAssetRoutes(app: FastifyInstance, pool: DbPool, config: 
     { preHandler: requireAuth(pool, config) },
     async (req, reply) => {
       const auth = getAuth(req);
-      const res = await pool.query<{ id: string; slug: string; owner_id: string; visibility: string }>(
-        'SELECT id, slug, owner_id, visibility FROM assets WHERE id = $1 OR slug = $1',
+      const res = await pool.query<{ id: string; slug: string; owner_id: string; visibility: string; dispatch_mode: string | null; dispatch_user_ids: string[] | null }>(
+        'SELECT id, slug, owner_id, visibility, dispatch_mode, dispatch_user_ids FROM assets WHERE id = $1 OR slug = $1',
         [req.params.id],
       );
       const asset = res.rows[0];
@@ -568,7 +922,14 @@ export function registerAssetRoutes(app: FastifyInstance, pool: DbPool, config: 
 
   app.patch<{
     Params: { id: string };
-    Body: { visibility?: AssetVisibility; trustLevel?: AssetTrustLevel; reviewStatus?: AssetReviewStatus; reviewNote?: string };
+    Body: {
+      visibility?: AssetVisibility;
+      trustLevel?: AssetTrustLevel;
+      reviewStatus?: AssetReviewStatus;
+      reviewNote?: string;
+      dispatchMode?: AssetDispatchMode;
+      dispatchUserIds?: string[];
+    };
   }>(
     '/api/v1/admin/assets/:id/review',
     { preHandler: requireAdmin(pool, config) },
@@ -576,12 +937,20 @@ export function registerAssetRoutes(app: FastifyInstance, pool: DbPool, config: 
       const auth = getAuth(req);
       const res = await pool.query<{
         id: string;
+        type: AssetType;
         slug: string;
+        name: string;
+        owner_id: string;
         visibility: AssetVisibility;
         trust_level: AssetTrustLevel;
         review_status: AssetReviewStatus | null;
         review_note: string | null;
-      }>('SELECT id, slug, visibility, trust_level, review_status, review_note FROM assets WHERE id = $1', [req.params.id]);
+        dispatch_mode: AssetDispatchMode | null;
+        dispatch_user_ids: string[] | null;
+      }>(
+        'SELECT id, type, slug, name, owner_id, visibility, trust_level, review_status, review_note, dispatch_mode, dispatch_user_ids FROM assets WHERE id = $1',
+        [req.params.id],
+      );
       const asset = res.rows[0];
       if (!asset) return reply.code(404).send({ error: 'NOT_FOUND', message: '资产不存在' });
 
@@ -593,10 +962,47 @@ export function registerAssetRoutes(app: FastifyInstance, pool: DbPool, config: 
       }
       const nextNote = req.body?.reviewNote !== undefined ? String(req.body.reviewNote).trim() : asset.review_note || '';
 
+      const oldDispatchMode = (asset.dispatch_mode || 'none') as AssetDispatchMode;
+      const oldDispatchUsers = Array.isArray(asset.dispatch_user_ids) ? asset.dispatch_user_ids : [];
+      let nextDispatchMode: AssetDispatchMode = req.body?.dispatchMode || oldDispatchMode;
+      let nextDispatchUsers: string[] = Array.isArray(req.body?.dispatchUserIds)
+        ? [...new Set(req.body.dispatchUserIds.map(String).filter(Boolean))]
+        : oldDispatchUsers;
+      if (nextReview === 'rejected' || nextVis === 'private') {
+        nextDispatchMode = 'none';
+        nextDispatchUsers = [];
+      } else if (!req.body?.dispatchMode && nextReview === 'approved' && nextVis === 'official') {
+        nextDispatchMode = 'all';
+        nextDispatchUsers = [];
+      }
+
       await pool.query(
-        'UPDATE assets SET visibility = $1, trust_level = $2, review_status = $3, review_note = $4, updated_at = NOW() WHERE id = $5',
-        [nextVis, nextTrust, nextReview, nextNote, asset.id],
+        `UPDATE assets
+         SET visibility = $1, trust_level = $2, review_status = $3, review_note = $4,
+             dispatch_mode = $5, dispatch_user_ids = $6::jsonb, dispatch_revision = dispatch_revision + 1, updated_at = NOW()
+         WHERE id = $7`,
+        [nextVis, nextTrust, nextReview, nextNote, nextDispatchMode, JSON.stringify(nextDispatchUsers), asset.id],
       );
+
+      const signalTargets = computeSignalTargets(
+        oldDispatchMode,
+        oldDispatchUsers,
+        nextDispatchMode,
+        nextDispatchUsers,
+        [asset.owner_id],
+      );
+      const sig = publishSyncSignal({
+        targetUserIds: signalTargets,
+        reason: 'review_approved',
+        assetId: asset.id,
+        assetSlug: asset.slug,
+        assetName: asset.name,
+        assetType: asset.type,
+        message:
+          nextReview === 'approved' && nextDispatchMode !== 'none'
+            ? `「${asset.name}」已审核通过并下发，客户端正在自动安装`
+            : `「${asset.name}」审核状态已更新`,
+      });
 
       await writeAudit(pool, {
         userId: auth.user.id,
@@ -604,9 +1010,25 @@ export function registerAssetRoutes(app: FastifyInstance, pool: DbPool, config: 
         assetId: asset.id,
         assetSlug: asset.slug,
         eventType: 'asset_review',
-        meta: { visibility: nextVis, trustLevel: nextTrust, reviewStatus: nextReview, reviewNote: nextNote },
+        meta: {
+          visibility: nextVis,
+          trustLevel: nextTrust,
+          reviewStatus: nextReview,
+          reviewNote: nextNote,
+          dispatchMode: nextDispatchMode,
+          notifiedClients: sig.notifiedClients,
+        },
       });
-      return reply.send({ ok: true, id: asset.id, visibility: nextVis, trustLevel: nextTrust, reviewStatus: nextReview });
+      return reply.send({
+        ok: true,
+        id: asset.id,
+        visibility: nextVis,
+        trustLevel: nextTrust,
+        reviewStatus: nextReview,
+        dispatchMode: nextDispatchMode,
+        dispatchUserIds: nextDispatchUsers,
+        notifiedClients: sig.notifiedClients,
+      });
     },
   );
 
@@ -615,7 +1037,15 @@ export function registerAssetRoutes(app: FastifyInstance, pool: DbPool, config: 
     { preHandler: requireAuth(pool, config) },
     async (req, reply) => {
       const auth = getAuth(req);
-      const res = await pool.query<{ id: string; owner_id: string }>('SELECT id, owner_id FROM assets WHERE id = $1', [
+      const res = await pool.query<{
+        id: string;
+        type: AssetType;
+        slug: string;
+        name: string;
+        owner_id: string;
+        dispatch_mode: AssetDispatchMode | null;
+        dispatch_user_ids: string[] | null;
+      }>('SELECT id, type, slug, name, owner_id, dispatch_mode, dispatch_user_ids FROM assets WHERE id = $1', [
         req.params.id,
       ]);
       const asset = res.rows[0];
@@ -624,6 +1054,22 @@ export function registerAssetRoutes(app: FastifyInstance, pool: DbPool, config: 
         return reply.code(403).send({ error: 'FORBIDDEN', message: '仅上传者或管理员可删除' });
       }
       await pool.query('DELETE FROM assets WHERE id = $1', [asset.id]);
+      const targets = computeSignalTargets(
+        asset.dispatch_mode || 'none',
+        Array.isArray(asset.dispatch_user_ids) ? asset.dispatch_user_ids : [],
+        'none',
+        [],
+        [asset.owner_id],
+      );
+      publishSyncSignal({
+        targetUserIds: targets,
+        reason: 'asset_deleted',
+        assetId: asset.id,
+        assetSlug: asset.slug,
+        assetName: asset.name,
+        assetType: asset.type,
+        message: `能力「${asset.name}」已下架移除，客户端正在同步`,
+      });
       return reply.send({ ok: true });
     },
   );

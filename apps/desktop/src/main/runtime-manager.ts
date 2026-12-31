@@ -53,7 +53,7 @@ function findFreePort(): Promise<number> {
   });
 }
 
-function resolveNodeExecutable(): string {
+export function resolveNodeExecutable(): string {
   const bundledWin = path.join(process.resourcesPath || '', 'node', 'node.exe');
   if (fs.existsSync(bundledWin)) return bundledWin;
   const bundledUnix = path.join(process.resourcesPath || '', 'node', 'bin', 'node');

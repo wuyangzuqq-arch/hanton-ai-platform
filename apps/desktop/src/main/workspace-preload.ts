@@ -28,6 +28,29 @@ contextBridge.exposeInMainWorld('hantonBridge', {
   }) => ipcRenderer.invoke('plugin-center:submit-mcp', payload),
   openAdminPortal: () => ipcRenderer.invoke('shell:open-admin'),
   logout: () => ipcRenderer.invoke('auth:logout'),
+  getMediaState: () => ipcRenderer.invoke('media:get-state'),
+  setMediaSelection: (patch: { imageModel?: string; videoModel?: string }) =>
+    ipcRenderer.invoke('media:set-selection', patch),
+  onMediaStateUpdated: (
+    cb: (state: {
+      imageModel: string;
+      videoModel: string;
+      imageModels: Array<{ id: string; displayName?: string }>;
+      videoModels: Array<{ id: string; displayName?: string }>;
+    }) => void,
+  ) => {
+    const handler = (
+      _e: Electron.IpcRendererEvent,
+      state: {
+        imageModel: string;
+        videoModel: string;
+        imageModels: Array<{ id: string; displayName?: string }>;
+        videoModels: Array<{ id: string; displayName?: string }>;
+      },
+    ) => cb(state);
+    ipcRenderer.on('hanton:media-state', handler);
+    return () => ipcRenderer.removeListener('hanton:media-state', handler);
+  },
   onSkillLabelsUpdated: (cb: (labels: Record<string, string>) => void) => {
     const handler = (_e: Electron.IpcRendererEvent, labels: Record<string, string>) => cb(labels);
     ipcRenderer.on('hanton:skill-labels', handler);

@@ -43,10 +43,14 @@ export async function initDatabase(config: HubConfig): Promise<DbPool> {
       key_hint TEXT NOT NULL DEFAULT '',
       api_protocol TEXT NOT NULL DEFAULT 'openai-completions',
       allowed_models JSONB NOT NULL DEFAULT '[]'::jsonb,
+      allowed_image_models JSONB NOT NULL DEFAULT '[]'::jsonb,
+      allowed_video_models JSONB NOT NULL DEFAULT '[]'::jsonb,
       daily_quota_usd DOUBLE PRECISION NOT NULL DEFAULT 20.0,
       monthly_quota_usd DOUBLE PRECISION NOT NULL DEFAULT 200.0,
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
+    ALTER TABLE user_relay_bindings ADD COLUMN IF NOT EXISTS allowed_image_models JSONB NOT NULL DEFAULT '[]'::jsonb;
+    ALTER TABLE user_relay_bindings ADD COLUMN IF NOT EXISTS allowed_video_models JSONB NOT NULL DEFAULT '[]'::jsonb;
 
     CREATE TABLE IF NOT EXISTS user_sessions (
       id TEXT PRIMARY KEY,
@@ -75,6 +79,9 @@ export async function initDatabase(config: HubConfig): Promise<DbPool> {
       trust_level TEXT NOT NULL DEFAULT 'unverified',
       review_status TEXT NOT NULL DEFAULT 'none',
       review_note TEXT NOT NULL DEFAULT '',
+      dispatch_mode TEXT NOT NULL DEFAULT 'none',
+      dispatch_user_ids JSONB NOT NULL DEFAULT '[]'::jsonb,
+      dispatch_revision INTEGER NOT NULL DEFAULT 1,
       linked_skill_id TEXT REFERENCES assets(id) ON DELETE SET NULL,
       download_count INTEGER NOT NULL DEFAULT 0,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -82,10 +89,19 @@ export async function initDatabase(config: HubConfig): Promise<DbPool> {
     );
     ALTER TABLE assets ADD COLUMN IF NOT EXISTS review_status TEXT NOT NULL DEFAULT 'none';
     ALTER TABLE assets ADD COLUMN IF NOT EXISTS review_note TEXT NOT NULL DEFAULT '';
+    ALTER TABLE assets ADD COLUMN IF NOT EXISTS dispatch_mode TEXT NOT NULL DEFAULT 'legacy';
+    ALTER TABLE assets ADD COLUMN IF NOT EXISTS dispatch_user_ids JSONB NOT NULL DEFAULT '[]'::jsonb;
+    ALTER TABLE assets ADD COLUMN IF NOT EXISTS dispatch_revision INTEGER NOT NULL DEFAULT 1;
     UPDATE assets SET review_status = 'approved' WHERE trust_level = 'verified' AND review_status = 'none' AND visibility IN ('team', 'official');
+    UPDATE assets SET dispatch_mode = CASE
+      WHEN trust_level = 'verified' AND visibility IN ('official', 'team') THEN 'all'
+      ELSE 'none'
+    END WHERE dispatch_mode = 'legacy';
+    ALTER TABLE assets ALTER COLUMN dispatch_mode SET DEFAULT 'none';
     CREATE INDEX IF NOT EXISTS idx_assets_type ON assets(type);
     CREATE INDEX IF NOT EXISTS idx_assets_owner ON assets(owner_id);
     CREATE INDEX IF NOT EXISTS idx_assets_review ON assets(review_status);
+    CREATE INDEX IF NOT EXISTS idx_assets_dispatch ON assets(dispatch_mode);
 
     CREATE TABLE IF NOT EXISTS asset_versions (
       id TEXT PRIMARY KEY,

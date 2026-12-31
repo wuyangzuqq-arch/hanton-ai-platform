@@ -74,7 +74,9 @@ export function loadConfig(): HubConfig {
     defaultAdminUsername: process.env.HANTON_ADMIN_USERNAME || 'admin',
     defaultAdminPassword:
       process.env.HANTON_ADMIN_PASSWORD?.trim() || loadOrCreateSecretFile(path.join(dataDir, '.admin.init.pass'), 12),
-    accessTokenTtlSeconds: Number(process.env.ACCESS_TOKEN_TTL_SECONDS || 1800),
+    // 7-day JWT checked live against PostgreSQL user_sessions.revoked_at + users.status on every call
+    // (0ms instant kill-switch while eliminating idle-session "API 密钥无效" errors in long-running DSH!)
+    accessTokenTtlSeconds: Number(process.env.ACCESS_TOKEN_TTL_SECONDS || 7 * 24 * 60 * 60),
     refreshTokenTtlDays: Number(process.env.REFRESH_TOKEN_TTL_DAYS || 30),
     latestShellVersion: process.env.LATEST_SHELL_VERSION || '1.0.0',
     shellUpdateFeedUrl: process.env.SHELL_UPDATE_FEED_URL || `${publicUrl}/releases/shell`,

@@ -20,6 +20,7 @@ export interface AllowedModelSpec {
   displayName?: string;
   input?: Array<'text' | 'image'>;
   reasoning?: boolean;
+  modality?: 'chat' | 'image' | 'video';
 }
 
 export interface RelayBindingSummary {
@@ -29,6 +30,8 @@ export interface RelayBindingSummary {
   keyHint: string;
   apiProtocol: 'openai-completions' | 'openai-responses';
   allowedModels: AllowedModelSpec[];
+  allowedImageModels: AllowedModelSpec[];
+  allowedVideoModels: AllowedModelSpec[];
   dailyQuotaUsd: number;
   monthlyQuotaUsd: number;
   todaySpendEstUsd: number;
@@ -52,6 +55,7 @@ export type AssetType = 'skill' | 'mcp_remote' | 'mcp_local' | 'cli';
 export type AssetVisibility = 'private' | 'team' | 'official';
 export type AssetTrustLevel = 'unverified' | 'verified';
 export type AssetReviewStatus = 'none' | 'pending' | 'approved' | 'rejected';
+export type AssetDispatchMode = 'all' | 'selected' | 'none';
 export type McpCredentialScope = 'shared' | 'per_user';
 
 export interface SkillManifest {
@@ -129,6 +133,9 @@ export interface AssetSummary {
   trustLevel: AssetTrustLevel;
   reviewStatus: AssetReviewStatus;
   reviewNote: string;
+  dispatchMode: AssetDispatchMode;
+  dispatchUserIds: string[];
+  dispatchRevision: number;
   linkedSkillId: string | null;
   linkedSkillSlug: string | null;
   latestVersion: string;
@@ -176,8 +183,20 @@ export interface BootstrapAssetItem {
   manifest: AssetManifest;
 }
 
+export interface SyncSignalEvent {
+  revision: number;
+  reason: 'dispatch' | 'asset_update' | 'review_approved' | 'relay_update' | 'asset_deleted';
+  assetId?: string;
+  assetSlug?: string;
+  assetName?: string;
+  assetType?: AssetType;
+  message: string;
+  ts: string;
+}
+
 export interface ClientBootstrapResponse {
   serverTime: string;
+  syncSignalRevision?: number;
   hubUrl: string;
   user: UserProfile;
   shellUpdate: {
@@ -194,6 +213,12 @@ export interface ClientBootstrapResponse {
     baseURL: string;
     models: AllowedModelSpec[];
   };
+  /** Zero-secret Image & Video generation proxy endpoints + authorized model lists */
+  mediaProxy?: {
+    baseURL: string;
+    imageModels: AllowedModelSpec[];
+    videoModels: AllowedModelSpec[];
+  };
   assets: BootstrapAssetItem[];
 }
 
@@ -208,9 +233,12 @@ export interface AuditLogRecord {
     | 'auth_logout'
     | 'auth_revoke'
     | 'llm_call'
+    | 'media_image'
+    | 'media_video'
     | 'mcp_call'
     | 'asset_upload'
     | 'asset_review'
+    | 'asset_dispatch'
     | 'asset_subscribe'
     | 'runtime_release'
     | 'client_sync';

@@ -11,6 +11,8 @@ import { registerLlmProxyRoutes } from './routes/llm-proxy.js';
 import { registerAssetRoutes } from './routes/assets.js';
 import { registerAdminRoutes } from './routes/admin.js';
 import { registerBootstrapRoutes } from './routes/bootstrap.js';
+import { registerMediaProxyRoutes } from './routes/media-proxy.js';
+import { registerSignalRoutes } from './signal-hub.js';
 
 async function main() {
   const config = loadConfig();
@@ -40,6 +42,8 @@ async function main() {
   registerAssetRoutes(app, pool, config);
   registerAdminRoutes(app, pool, config);
   registerBootstrapRoutes(app, pool, config);
+  registerMediaProxyRoutes(app, pool, config);
+  registerSignalRoutes(app, pool, config);
 
   if (fs.existsSync(config.webDistDir)) {
     await app.register(fastifyStatic, {

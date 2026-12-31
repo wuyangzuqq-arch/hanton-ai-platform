@@ -27,6 +27,7 @@ export const BUILTIN_SKILL_ZH_LABELS: Record<string, string> = {
   pptx: 'PPT 演示文稿',
   pdf: 'PDF 文档处理',
   'skill-creator': '技能创建助手',
+  'hanton-media-studio': '生图与生视频助手',
   'hanton-workplace-guide': '汉顿团队工作流规范',
   'hanton-env-check-cli-guide': '汉顿终端自检 CLI 规范',
 };
@@ -141,7 +142,10 @@ export function scanLocalInstalledSkills(hantonHome: string, cloudAssets: Bootst
       if (seen.has(meta.slug)) continue;
       seen.add(meta.slug);
 
-      const isCloudManaged = cloudSkillSlugs.has(meta.slug) || cloudSkillSlugs.has(entry.name);
+      const isCloudManaged =
+        meta.slug === 'hanton-media-studio' ||
+        cloudSkillSlugs.has(meta.slug) ||
+        cloudSkillSlugs.has(entry.name);
       results.push({
         slug: meta.slug,
         name: cloudSkillNames.get(meta.slug) || cloudSkillNames.get(entry.name) || meta.title,

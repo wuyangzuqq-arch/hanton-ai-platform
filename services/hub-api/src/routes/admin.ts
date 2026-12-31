@@ -7,6 +7,18 @@ import type { DbPool } from '../db.js';
 import { authenticateRequest, getAuth, iso, mapUserRow, requireAdmin, type DbUserRow } from '../auth-middleware.js';
 import { decryptSecret, encryptSecret, hashPassword, maskSecretHint, randomId, sha256Hex } from '../security.js';
 import { DEFAULT_MODELS, writeAudit } from '../db.js';
+import { publishSyncSignal } from '../signal-hub.js';
+
+const VIDEO_MODEL_RE =
+  /(?:^|[-_/:.])(sora|veo|kling|runway|gen-?3|gen-?4|luma|pika|vidu|hailuo|seedance|cogvideo|pixverse|wan2|wanx[^/]*video|hunyuan[^/]*video|minimax[^/]*video|jimeng[^/]*video|video)/i;
+const IMAGE_MODEL_RE =
+  /(?:^|[-_/:.])(flux|dall-?e|gpt-image|imagen|midjourney|mj|sdxl|sd3|stable-diffusion|ideogram|recraft|nano-banana|kolors|cogview|seedream|jimeng|qwen-image|wanx|kontext|grok-2-image|image-gen|flash-image|pro-image|image)/i;
+
+export function classifyModelModality(id: string): 'chat' | 'image' | 'video' {
+  if (VIDEO_MODEL_RE.test(id)) return 'video';
+  if (IMAGE_MODEL_RE.test(id)) return 'image';
+  return 'chat';
+}
 
 export async function fetchModelsFromRelay(relayBaseUrl: string, relayKey: string): Promise<AllowedModelSpec[]> {
   const cleanUrl = relayBaseUrl.trim().replace(/\/+$/, '');
@@ -38,6 +50,7 @@ export async function fetchModelsFromRelay(relayBaseUrl: string, relayKey: strin
         displayName: String(item?.name || id),
         input: ['text'],
         reasoning: /reasoner|r1|o1|o3|o4|thinking/i.test(id),
+        modality: classifyModelModality(id),
       });
     }
     models.sort((a, b) => a.id.localeCompare(b.id));
@@ -99,6 +112,8 @@ export function registerAdminRoutes(app: FastifyInstance, pool: DbPool, config: 
         key_hint: string | null;
         api_protocol: 'openai-completions' | 'openai-responses' | null;
         allowed_models: AllowedModelSpec[] | null;
+        allowed_image_models: AllowedModelSpec[] | null;
+        allowed_video_models: AllowedModelSpec[] | null;
         daily_quota_usd: number | null;
         monthly_quota_usd: number | null;
         binding_updated_at: Date | null;
@@ -110,7 +125,7 @@ export function registerAdminRoutes(app: FastifyInstance, pool: DbPool, config: 
       `
       SELECT u.*,
         rb.relay_base_url, rb.relay_key_encrypted, rb.key_hint, rb.api_protocol,
-        rb.allowed_models, rb.daily_quota_usd, rb.monthly_quota_usd, rb.updated_at AS binding_updated_at,
+        rb.allowed_models, rb.allowed_image_models, rb.allowed_video_models, rb.daily_quota_usd, rb.monthly_quota_usd, rb.updated_at AS binding_updated_at,
         (SELECT COUNT(*)::text FROM user_sessions s WHERE s.user_id = u.id AND s.revoked_at IS NULL AND s.expires_at > NOW()) AS active_sessions,
         (SELECT COALESCE(SUM(cost_est_usd), 0)::text FROM audit_logs al WHERE al.user_id = u.id AND al.event_type = 'llm_call' AND al.created_at >= $1) AS day_spend,
         (SELECT COALESCE(SUM(cost_est_usd), 0)::text FROM audit_logs al WHERE al.user_id = u.id AND al.event_type = 'llm_call' AND al.created_at >= $2) AS month_spend
@@ -132,6 +147,8 @@ export function registerAdminRoutes(app: FastifyInstance, pool: DbPool, config: 
           keyHint: u.key_hint || '',
           apiProtocol: u.api_protocol || 'openai-completions',
           allowedModels: u.allowed_models || [],
+          allowedImageModels: u.allowed_image_models || [],
+          allowedVideoModels: u.allowed_video_models || [],
           dailyQuotaUsd: u.daily_quota_usd ?? 20,
           monthlyQuotaUsd: u.monthly_quota_usd ?? 200,
           todaySpendEstUsd: Number(u.day_spend || 0),
@@ -155,6 +172,8 @@ export function registerAdminRoutes(app: FastifyInstance, pool: DbPool, config: 
       relayKey?: string;
       apiProtocol?: 'openai-completions' | 'openai-responses';
       allowedModels?: AllowedModelSpec[];
+      allowedImageModels?: AllowedModelSpec[];
+      allowedVideoModels?: AllowedModelSpec[];
       dailyQuotaUsd?: number;
       monthlyQuotaUsd?: number;
     };
@@ -190,18 +209,13 @@ export function registerAdminRoutes(app: FastifyInstance, pool: DbPool, config: 
 
     const relayKey = String(body.relayKey || '').trim();
     const relayBaseUrl = String(body.relayBaseUrl || config.defaultRelayBaseUrl).trim().replace(/\/+$/, '');
-    let models: AllowedModelSpec[] = Array.isArray(body.allowedModels) ? body.allowedModels : [];
-    if (models.length === 0 && relayKey) {
-      try {
-        models = await fetchModelsFromRelay(relayBaseUrl, relayKey);
-      } catch {
-        models = [];
-      }
-    }
+    const models: AllowedModelSpec[] = Array.isArray(body.allowedModels) ? body.allowedModels : [];
+    const imageModels: AllowedModelSpec[] = Array.isArray(body.allowedImageModels) ? body.allowedImageModels : [];
+    const videoModels: AllowedModelSpec[] = Array.isArray(body.allowedVideoModels) ? body.allowedVideoModels : [];
 
     await pool.query(
-      `INSERT INTO user_relay_bindings (user_id, relay_base_url, relay_key_encrypted, key_hint, api_protocol, allowed_models, daily_quota_usd, monthly_quota_usd)
-       VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8)`,
+      `INSERT INTO user_relay_bindings (user_id, relay_base_url, relay_key_encrypted, key_hint, api_protocol, allowed_models, allowed_image_models, allowed_video_models, daily_quota_usd, monthly_quota_usd)
+       VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb, $8::jsonb, $9, $10)`,
       [
         userId,
         relayBaseUrl,
@@ -209,6 +223,8 @@ export function registerAdminRoutes(app: FastifyInstance, pool: DbPool, config: 
         relayKey ? maskSecretHint(relayKey) : '',
         body.apiProtocol === 'openai-responses' ? 'openai-responses' : 'openai-completions',
         JSON.stringify(models),
+        JSON.stringify(imageModels),
+        JSON.stringify(videoModels),
         Number(body.dailyQuotaUsd ?? 20),
         Number(body.monthlyQuotaUsd ?? 200),
       ],
@@ -314,7 +330,11 @@ export function registerAdminRoutes(app: FastifyInstance, pool: DbPool, config: 
       relayKey?: string;
       apiProtocol?: 'openai-completions' | 'openai-responses';
       allowedModels?: AllowedModelSpec[];
+      allowedImageModels?: AllowedModelSpec[];
+      allowedVideoModels?: AllowedModelSpec[];
       autoSyncAllModels?: boolean;
+      autoSyncImageModels?: boolean;
+      autoSyncVideoModels?: boolean;
       dailyQuotaUsd?: number;
       monthlyQuotaUsd?: number;
     };
@@ -322,8 +342,14 @@ export function registerAdminRoutes(app: FastifyInstance, pool: DbPool, config: 
     const userExists = await pool.query('SELECT id FROM users WHERE id = $1', [req.params.id]);
     if (userExists.rows.length === 0) return reply.code(404).send({ error: 'NOT_FOUND', message: '账号不存在' });
 
-    const curRes = await pool.query<{ relay_key_encrypted: string; key_hint: string; allowed_models: AllowedModelSpec[] }>(
-      'SELECT relay_key_encrypted, key_hint, allowed_models FROM user_relay_bindings WHERE user_id = $1',
+    const curRes = await pool.query<{
+      relay_key_encrypted: string;
+      key_hint: string;
+      allowed_models: AllowedModelSpec[];
+      allowed_image_models: AllowedModelSpec[];
+      allowed_video_models: AllowedModelSpec[];
+    }>(
+      'SELECT relay_key_encrypted, key_hint, allowed_models, allowed_image_models, allowed_video_models FROM user_relay_bindings WHERE user_id = $1',
       [req.params.id],
     );
     const current = curRes.rows[0];
@@ -334,25 +360,33 @@ export function registerAdminRoutes(app: FastifyInstance, pool: DbPool, config: 
     const encryptedKey = cleanKey ? encryptSecret(cleanKey, config.masterKey) : current?.relay_key_encrypted || '';
     const keyHint = cleanKey ? maskSecretHint(cleanKey) : current?.key_hint || '';
 
-    // When autoSyncAllModels is true (or empty array passed), store [] so bootstrap & /llm/v1/models always fetch live from relay!
-    let models: AllowedModelSpec[];
-    if (b.autoSyncAllModels) {
-      models = [];
-    } else if (Array.isArray(b.allowedModels)) {
-      models = b.allowedModels;
-    } else {
-      models = current?.allowed_models || [];
-    }
+    const models: AllowedModelSpec[] = b.autoSyncAllModels
+      ? []
+      : Array.isArray(b.allowedModels)
+        ? b.allowedModels
+        : current?.allowed_models || [];
+    const imageModels: AllowedModelSpec[] = b.autoSyncImageModels
+      ? []
+      : Array.isArray(b.allowedImageModels)
+        ? b.allowedImageModels
+        : current?.allowed_image_models || [];
+    const videoModels: AllowedModelSpec[] = b.autoSyncVideoModels
+      ? []
+      : Array.isArray(b.allowedVideoModels)
+        ? b.allowedVideoModels
+        : current?.allowed_video_models || [];
 
     await pool.query(
-      `INSERT INTO user_relay_bindings (user_id, relay_base_url, relay_key_encrypted, key_hint, api_protocol, allowed_models, daily_quota_usd, monthly_quota_usd, updated_at)
-       VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8, NOW())
+      `INSERT INTO user_relay_bindings (user_id, relay_base_url, relay_key_encrypted, key_hint, api_protocol, allowed_models, allowed_image_models, allowed_video_models, daily_quota_usd, monthly_quota_usd, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb, $8::jsonb, $9, $10, NOW())
        ON CONFLICT (user_id) DO UPDATE SET
          relay_base_url = EXCLUDED.relay_base_url,
          relay_key_encrypted = EXCLUDED.relay_key_encrypted,
          key_hint = EXCLUDED.key_hint,
          api_protocol = EXCLUDED.api_protocol,
          allowed_models = EXCLUDED.allowed_models,
+         allowed_image_models = EXCLUDED.allowed_image_models,
+         allowed_video_models = EXCLUDED.allowed_video_models,
          daily_quota_usd = EXCLUDED.daily_quota_usd,
          monthly_quota_usd = EXCLUDED.monthly_quota_usd,
          updated_at = NOW()`,
@@ -363,12 +397,20 @@ export function registerAdminRoutes(app: FastifyInstance, pool: DbPool, config: 
         keyHint,
         b.apiProtocol === 'openai-responses' ? 'openai-responses' : 'openai-completions',
         JSON.stringify(models),
+        JSON.stringify(imageModels),
+        JSON.stringify(videoModels),
         Number(b.dailyQuotaUsd ?? 20),
         Number(b.monthlyQuotaUsd ?? 200),
       ],
     );
 
-    return reply.send({ ok: true, keyHint, modelCount: models.length });
+    publishSyncSignal({
+      targetUserIds: [req.params.id],
+      reason: 'relay_update',
+      message: '管理员更新了你的模型与中转站配置，正在自动同步',
+    });
+
+    return reply.send({ ok: true, keyHint, modelCount: models.length, imageModelCount: imageModels.length, videoModelCount: videoModels.length });
   });
 
   app.get('/api/v1/admin/sessions', { preHandler: requireAdmin(pool, config) }, async (_req, reply) => {
@@ -627,13 +669,15 @@ export function registerAdminRoutes(app: FastifyInstance, pool: DbPool, config: 
       slug: string;
       owner_id: string;
       visibility: string;
+      dispatch_mode: string | null;
+      dispatch_user_ids: string[] | null;
       manifest: {
         upstreamUrl: string;
         credentialScope?: 'shared' | 'per_user';
         credentialFields?: Array<{ key: string; headerName?: string; prefix?: string }>;
       };
     }>(
-      `SELECT a.id, a.slug, a.owner_id, a.visibility, v.manifest
+      `SELECT a.id, a.slug, a.owner_id, a.visibility, a.dispatch_mode, a.dispatch_user_ids, v.manifest
        FROM assets a
        LEFT JOIN LATERAL (
          SELECT av.manifest FROM asset_versions av WHERE av.asset_id = a.id ORDER BY av.created_at DESC LIMIT 1
@@ -643,7 +687,10 @@ export function registerAdminRoutes(app: FastifyInstance, pool: DbPool, config: 
     );
     const asset = assetRes.rows[0];
     if (!asset) return reply.code(404).send({ error: 'MCP_NOT_FOUND' });
-    if (auth.user.role !== 'admin' && asset.owner_id !== auth.user.id && asset.visibility === 'private') {
+    const dispatchedToUser =
+      asset.dispatch_mode === 'all' ||
+      (asset.dispatch_mode === 'selected' && Array.isArray(asset.dispatch_user_ids) && asset.dispatch_user_ids.includes(auth.user.id));
+    if (!dispatchedToUser && auth.user.role !== 'admin' && asset.owner_id !== auth.user.id && asset.visibility === 'private') {
       return reply.code(403).send({ error: 'FORBIDDEN' });
     }
 

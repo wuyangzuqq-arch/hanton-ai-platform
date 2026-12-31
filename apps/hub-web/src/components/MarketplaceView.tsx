@@ -2,48 +2,73 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   CheckCircle2,
   CloudUpload,
+  Edit3,
   Eye,
   FileCode2,
   KeyRound,
   Link2,
   Plug,
+  Radio,
   Search,
+  Send,
   ShieldAlert,
-  ShieldCheck,
   Sparkles,
   Terminal,
   Trash2,
+  Users,
   X,
 } from 'lucide-react';
-import type { AssetSummary, AssetType, AssetVisibility, McpRemoteManifest, UserProfile } from '@hanton/shared-types';
+import type {
+  AssetDispatchMode,
+  AssetSummary,
+  AssetType,
+  McpRemoteManifest,
+  UserProfile,
+} from '@hanton/shared-types';
 import { api } from '../api';
 import { LiquidGlassSurface } from './LiquidGlass';
+import { DispatchModal } from './DispatchModal';
 
 const TYPE_META: Record<AssetType, { label: string; icon: React.ReactNode }> = {
-  skill: { label: 'Skill 规范', icon: <Sparkles size={14} /> },
-  mcp_remote: { label: '云端 MCP', icon: <Plug size={14} /> },
-  mcp_local: { label: '本地 MCP', icon: <FileCode2 size={14} /> },
-  cli: { label: 'Windows CLI', icon: <Terminal size={14} /> },
+  skill: { label: 'Skill', icon: <Sparkles size={13} /> },
+  mcp_remote: { label: '云端 MCP', icon: <Plug size={13} /> },
+  mcp_local: { label: '本地 MCP', icon: <FileCode2 size={13} /> },
+  cli: { label: 'CLI 工具', icon: <Terminal size={13} /> },
 };
 
-const VIS_LABEL: Record<AssetVisibility, { text: string; cls: string }> = {
-  official: { text: '官方必装', cls: 'hanton-badge--official' },
-  team: { text: '团队共享', cls: 'hanton-badge--team' },
-  private: { text: '个人私有', cls: 'hanton-badge--private' },
-};
+function renderDispatchBadge(asset: AssetSummary) {
+  if (asset.dispatchMode === 'all') {
+    return (
+      <span className="hanton-badge hanton-badge--official">
+        <Radio size={11} /> 已全员下发
+      </span>
+    );
+  }
+  if (asset.dispatchMode === 'selected') {
+    return (
+      <span className="hanton-badge hanton-badge--team">
+        <Users size={11} /> 已下发给 {asset.dispatchUserIds.length} 人
+      </span>
+    );
+  }
+  return <span className="hanton-badge hanton-badge--private">未下发（仅库存）</span>;
+}
 
 export const MarketplaceView: React.FC<{
+  section: 'skills' | 'mcps';
   user: UserProfile;
   onNotify: (msg: string, isError?: boolean) => void;
-}> = ({ user, onNotify }) => {
+  onDataChanged?: () => void;
+}> = ({ section, user, onNotify, onDataChanged }) => {
   const [assets, setAssets] = useState<AssetSummary[]>([]);
   const [loading, setLoading] = useState(true);
-  const [typeFilter, setTypeFilter] = useState<string>('all');
-  const [visFilter, setVisFilter] = useState<string>('all');
+  const [mcpSubFilter, setMcpSubFilter] = useState<'all' | 'mcp_remote' | 'mcp_local' | 'cli'>('all');
+  const [dispatchFilter, setDispatchFilter] = useState<'all' | 'dispatched_all' | 'dispatched_selected' | 'none'>('all');
   const [mineOnly, setMineOnly] = useState(false);
   const [search, setSearch] = useState('');
 
   const [showUpload, setShowUpload] = useState(false);
+  const [dispatchTarget, setDispatchTarget] = useState<AssetSummary | null>(null);
   const [detailAssetId, setDetailAssetId] = useState<string | null>(null);
   const [detailData, setDetailData] = useState<{
     asset: AssetSummary;
@@ -52,13 +77,21 @@ export const MarketplaceView: React.FC<{
     versions: Array<{ id: string; version: string; sha256: string; sizeBytes: number; changelog: string; createdAt: string }>;
   } | null>(null);
 
+  // Edit / publish new version state inside detail modal
+  const [editing, setEditing] = useState(false);
+  const [editName, setEditName] = useState('');
+  const [editDesc, setEditDesc] = useState('');
+  const [editVersion, setEditVersion] = useState('');
+  const [editMarkdown, setEditMarkdown] = useState('');
+  const [editSaving, setEditSaving] = useState(false);
+
   // Upload modal state
-  const [upType, setUpType] = useState<AssetType>('skill');
+  const [upType, setUpType] = useState<AssetType>(section === 'skills' ? 'skill' : 'mcp_remote');
   const [upSlug, setUpSlug] = useState('');
   const [upName, setUpName] = useState('');
   const [upDesc, setUpDesc] = useState('');
   const [upVersion, setUpVersion] = useState('1.0.0');
-  const [upVis, setUpVis] = useState<AssetVisibility>(user.role === 'admin' ? 'official' : 'private');
+  const [upDispatchMode, setUpDispatchMode] = useState<AssetDispatchMode>('all');
   const [upSubmitReview, setUpSubmitReview] = useState(user.role !== 'admin');
   const [upMarkdown, setUpMarkdown] = useState(
     '---\nname: my-team-skill\ndescription: 描述这个 Skill 的用途与触发时机\n---\n\n# 操作步骤\n\n1. ...\n',
@@ -78,10 +111,16 @@ export const MarketplaceView: React.FC<{
   const [credTokenVal, setCredTokenVal] = useState('');
   const [credScopeEdit, setCredScopeEdit] = useState<'per_user' | 'shared'>('per_user');
 
+  useEffect(() => {
+    setUpType(section === 'skills' ? 'skill' : 'mcp_remote');
+    setMcpSubFilter('all');
+    setDispatchFilter('all');
+  }, [section]);
+
   const loadAssets = async () => {
     setLoading(true);
     try {
-      const res = await api.listAssets({ type: typeFilter, visibility: visFilter, mine: mineOnly, q: search });
+      const res = await api.listAssets({ mine: mineOnly, q: search });
       setAssets(res.assets);
     } catch (e) {
       onNotify((e as Error).message, true);
@@ -92,17 +131,49 @@ export const MarketplaceView: React.FC<{
 
   useEffect(() => {
     void loadAssets();
-  }, [typeFilter, visFilter, mineOnly]);
+  }, [section, mineOnly]);
 
   const skillOptions = useMemo(() => assets.filter((a) => a.type === 'skill'), [assets]);
 
-  const openDetail = async (id: string) => {
+  const visibleAssets = useMemo(() => {
+    let list =
+      section === 'skills'
+        ? assets.filter((a) => a.type === 'skill')
+        : assets.filter((a) => a.type !== 'skill');
+
+    if (section === 'mcps' && mcpSubFilter !== 'all') {
+      list = list.filter((a) => a.type === mcpSubFilter);
+    }
+    if (dispatchFilter === 'dispatched_all') list = list.filter((a) => a.dispatchMode === 'all');
+    else if (dispatchFilter === 'dispatched_selected') list = list.filter((a) => a.dispatchMode === 'selected');
+    else if (dispatchFilter === 'none') list = list.filter((a) => a.dispatchMode === 'none');
+
+    if (search.trim()) {
+      const q = search.trim().toLowerCase();
+      list = list.filter(
+        (a) =>
+          a.name.toLowerCase().includes(q) ||
+          a.slug.toLowerCase().includes(q) ||
+          a.description.toLowerCase().includes(q) ||
+          a.ownerName.toLowerCase().includes(q),
+      );
+    }
+    return list;
+  }, [assets, section, mcpSubFilter, dispatchFilter, search]);
+
+  const openDetail = async (id: string, startEdit = false) => {
     setDetailAssetId(id);
     setDetailData(null);
+    setEditing(startEdit);
     setCredTokenVal('');
     try {
       const d = await api.getAssetDetail(id);
       setDetailData(d);
+      setEditName(d.asset.name);
+      setEditDesc(d.asset.description);
+      const m = d.asset.latestVersion.match(/^(\d+)\.(\d+)\.(\d+)$/);
+      setEditVersion(m ? `${m[1]}.${m[2]}.${Number(m[3]) + 1}` : `${d.asset.latestVersion}.1`);
+      setEditMarkdown(d.contentPreview || '');
       const manifest = d.asset.latestManifest as McpRemoteManifest;
       setCredScopeEdit(manifest.credentialScope === 'shared' ? 'shared' : 'per_user');
     } catch (e) {
@@ -111,19 +182,60 @@ export const MarketplaceView: React.FC<{
     }
   };
 
-  const handleToggleSub = async (asset: AssetSummary) => {
+  const handleDispatchConfirm = async (asset: AssetSummary, mode: AssetDispatchMode, userIds: string[]) => {
     try {
-      const next = !asset.subscribed;
-      await api.toggleSubscription(asset.id, next);
+      const res = await api.dispatchAsset(asset.id, { dispatchMode: mode, dispatchUserIds: userIds });
+      const onlineHint = res.notifiedClients > 0 ? `，已向 ${res.notifiedClients} 台在线客户端推送即时安装信号` : '（在线客户端 1~2 秒内自动拉取，离线客户端上线即同步）';
       onNotify(
-        next
-          ? `已启用「${asset.name}」，切回 AI 工作台或点击顶部同步后将自动安装并生效`
-          : `已停用「${asset.name}」，同步后将从本地卸载`,
+        mode === 'all'
+          ? `已全员下发「${asset.name}」${onlineHint}`
+          : mode === 'selected'
+            ? `已向 ${userIds.length} 名员工下发「${asset.name}」${onlineHint}`
+            : `已停止下发「${asset.name}」，客户端将自动移除`,
       );
+      setDispatchTarget(null);
       await loadAssets();
-      if (detailAssetId === asset.id) await openDetail(asset.id);
+      onDataChanged?.();
     } catch (e) {
       onNotify((e as Error).message, true);
+    }
+  };
+
+  const handlePushSignal = async (asset: AssetSummary) => {
+    try {
+      const res = await api.pushAssetSignal(asset.id);
+      onNotify(
+        res.notifiedClients > 0
+          ? `已向 ${res.notifiedClients} 台在线客户端推送「${asset.name}」更新信号，正在自动拉取安装`
+          : `已发布「${asset.name}」更新信号，员工客户端上线后将立即自动同步`,
+      );
+    } catch (e) {
+      onNotify((e as Error).message, true);
+    }
+  };
+
+  const handleSaveEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!detailData) return;
+    setEditSaving(true);
+    try {
+      const res = await api.updateAsset(detailData.asset.id, {
+        name: editName,
+        description: editDesc,
+        version: editVersion,
+        changelog: `更新至 v${editVersion}`,
+        ...(detailData.asset.type === 'skill' ? { skillMarkdown: editMarkdown } : {}),
+      });
+      onNotify(
+        `「${editName}」已更新至 v${res.version}，已向 ${res.notifiedClients} 台在线客户端推送自动更新信号`,
+      );
+      setEditing(false);
+      await loadAssets();
+      await openDetail(detailData.asset.id, false);
+    } catch (err) {
+      onNotify((err as Error).message, true);
+    } finally {
+      setEditSaving(false);
     }
   };
 
@@ -137,8 +249,13 @@ export const MarketplaceView: React.FC<{
       form.set('name', upName || upSlug);
       form.set('description', upDesc);
       form.set('version', upVersion || '1.0.0');
-      form.set('visibility', user.role === 'admin' ? upVis : 'private');
-      form.set('submitForReview', user.role !== 'admin' && upSubmitReview ? 'true' : 'false');
+      if (user.role === 'admin') {
+        form.set('visibility', upDispatchMode === 'all' ? 'official' : 'team');
+        form.set('dispatchMode', upDispatchMode);
+      } else {
+        form.set('visibility', 'private');
+        form.set('submitForReview', upSubmitReview ? 'true' : 'false');
+      }
 
       if (upType === 'skill') {
         if (upFile) form.set('file', upFile);
@@ -166,19 +283,21 @@ export const MarketplaceView: React.FC<{
           }),
         );
       } else if (upType === 'cli') {
-        if (!upFile) throw new Error('请上传 Windows CLI 可执行文件或脚本 (.exe / .cmd / .js / .zip)');
+        if (!upFile) throw new Error('请上传 CLI 可执行文件或脚本 (.exe / .cmd / .js / .zip)');
         form.set('file', upFile);
         if (upLinkedSkill) form.set('linkedSkillId', upLinkedSkill);
         form.set('manifest', JSON.stringify({ commandName: upCliCmd.trim() || upSlug.trim() }));
       }
 
-      await api.createAssetForm(form);
+      const res = await api.createAssetForm(form);
       onNotify(
         user.role === 'admin'
-          ? `「${upName || upSlug}」已上架至云端（${upVis === 'official' ? '全员自动安装' : upVis === 'team' ? '团队市场共享' : '个人私有'}）`
+          ? upDispatchMode === 'all'
+            ? `「${upName || upSlug}」已上架并全员下发（已推送 ${res.notifiedClients || 0} 台在线客户端）`
+            : `「${upName || upSlug}」已入库，点击卡片「选择下发」可指定员工下发`
           : upSubmitReview
-            ? `「${upName || upSlug}」上传成功！已自动启用到你的电脑，并已提交管理员后台审核上架`
-            : `「${upName || upSlug}」上传成功！已自动启用到你的电脑（个人私有）`,
+            ? `「${upName || upSlug}」已提交至审核台，管理员审核通过并下发后即可共享给团队`
+            : `「${upName || upSlug}」上传成功，已同步到你自己的电脑`,
       );
       setShowUpload(false);
       setUpSlug('');
@@ -188,6 +307,7 @@ export const MarketplaceView: React.FC<{
       setUpMcpUrl('');
       setUpMcpToken('');
       await loadAssets();
+      onDataChanged?.();
     } catch (err) {
       onNotify((err as Error).message, true);
     } finally {
@@ -195,25 +315,12 @@ export const MarketplaceView: React.FC<{
     }
   };
 
-  const handleReview = async (
-    id: string,
-    patch: { visibility?: AssetVisibility; trustLevel?: 'verified' | 'unverified'; reviewStatus?: 'none' | 'pending' | 'approved' | 'rejected'; reviewNote?: string },
-  ) => {
-    try {
-      await api.reviewAsset(id, patch);
-      onNotify('审核与上架状态已更新');
-      await loadAssets();
-      if (detailAssetId === id) await openDetail(id);
-    } catch (e) {
-      onNotify((e as Error).message, true);
-    }
-  };
-
   const handleSubmitForReview = async (asset: AssetSummary) => {
     try {
       await api.submitAssetForReview(asset.id);
-      onNotify(`「${asset.name}」已提交至管理员后台，审核通过后将上架到云端市场`);
+      onNotify(`「${asset.name}」已提交至审核台，等待管理员审核下发`);
       await loadAssets();
+      onDataChanged?.();
     } catch (e) {
       onNotify((e as Error).message, true);
     }
@@ -236,74 +343,91 @@ export const MarketplaceView: React.FC<{
   };
 
   const handleDelete = async (asset: AssetSummary) => {
-    if (!window.confirm(`确定删除资产「${asset.name}」吗？此操作不可撤销。`)) return;
+    if (!window.confirm(`确定删除「${asset.name}」吗？删除后已下发的客户端将自动移除此能力。`)) return;
     try {
       await api.deleteAsset(asset.id);
       setDetailAssetId(null);
-      onNotify('资产已删除');
+      onNotify('已删除并通知客户端同步移除');
       await loadAssets();
+      onDataChanged?.();
     } catch (e) {
       onNotify((e as Error).message, true);
     }
   };
 
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-      {/* Hero Filter & Action Bar */}
-      <LiquidGlassSurface role="card" padding="18px 22px">
-        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 14 }}>
-          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
-            {[
-              { id: 'all', label: '全部能力' },
-              { id: 'skill', label: 'Skill 规范' },
-              { id: 'mcp_remote', label: '云端 MCP' },
-              { id: 'mcp_local', label: '本地 MCP' },
-              { id: 'cli', label: 'Windows CLI' },
-            ].map((tab) => (
-              <button
-                key={tab.id}
-                className={`hanton-btn ${typeFilter === tab.id ? 'hanton-btn--primary' : 'hanton-btn--glass'}`}
-                onClick={() => setTypeFilter(tab.id)}
-              >
-                {tab.label}
-              </button>
-            ))}
+  const sectionTitle = section === 'skills' ? 'Skill 中心' : 'MCP 中心';
+  const uploadBtnText = section === 'skills' ? '上传 Skill' : '上传 MCP';
 
-            {user.role === 'admin' && (
-              <select
-                className="hanton-select"
-                style={{ width: 'auto', borderRadius: 999, padding: '8px 14px' }}
-                value={visFilter}
-                onChange={(e) => setVisFilter(e.target.value)}
-              >
-                <option value="all">全员可见性（含员工私有）</option>
-                <option value="official">仅官方必装</option>
-                <option value="team">仅团队共享</option>
-                <option value="private">仅员工私有</option>
-              </select>
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+      {/* Section Header & Filter Bar */}
+      <LiquidGlassSurface role="card" padding="16px 22px">
+        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+            {section === 'mcps' && (
+              <>
+                {[
+                  { id: 'all' as const, label: '全部 MCP' },
+                  { id: 'mcp_remote' as const, label: '云端 MCP' },
+                  { id: 'mcp_local' as const, label: '本地 MCP' },
+                  { id: 'cli' as const, label: 'CLI 工具' },
+                ].map((tab) => (
+                  <button
+                    key={tab.id}
+                    className={`hanton-btn ${mcpSubFilter === tab.id ? 'hanton-btn--primary' : 'hanton-btn--glass'}`}
+                    onClick={() => setMcpSubFilter(tab.id)}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </>
             )}
 
-            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, color: 'var(--ink-secondary)', marginLeft: 4, cursor: 'pointer' }}>
+            {user.role === 'admin' && (
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                {[
+                  { id: 'all' as const, label: `全部 (${section === 'skills' ? assets.filter((a) => a.type === 'skill').length : assets.filter((a) => a.type !== 'skill').length})` },
+                  { id: 'dispatched_all' as const, label: '已全员下发' },
+                  { id: 'dispatched_selected' as const, label: '指定人员下发' },
+                  { id: 'none' as const, label: '未下发' },
+                ].map((f) => (
+                  <button
+                    key={f.id}
+                    className={`hanton-btn ${dispatchFilter === f.id ? 'hanton-btn--primary' : 'hanton-btn--glass'}`}
+                    style={{ padding: '7px 13px', fontSize: 12.5 }}
+                    onClick={() => setDispatchFilter(f.id)}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.5, color: 'var(--ink-secondary)', marginLeft: 4, cursor: 'pointer' }}>
               <input type="checkbox" checked={mineOnly} onChange={(e) => setMineOnly(e.target.checked)} />
-              我上传的
+              仅看我上传的
             </label>
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <div style={{ position: 'relative', width: 220 }}>
-              <Search size={15} style={{ position: 'absolute', left: 12, top: 12, color: 'var(--ink-muted)' }} />
+              <Search size={15} style={{ position: 'absolute', left: 12, top: 11, color: 'var(--ink-muted)' }} />
               <input
                 className="hanton-input"
                 style={{ paddingLeft: 34, borderRadius: 999 }}
-                placeholder="搜索名称、标识或作者..."
+                placeholder={`搜索 ${sectionTitle}...`}
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && void loadAssets()}
               />
             </div>
-            <button className="hanton-btn hanton-btn--primary" onClick={() => setShowUpload(true)}>
-              <CloudUpload size={16} />
-              上传 Skill / MCP / CLI
+            <button
+              className="hanton-btn hanton-btn--primary"
+              onClick={() => {
+                setUpType(section === 'skills' ? 'skill' : 'mcp_remote');
+                setShowUpload(true);
+              }}
+            >
+              <CloudUpload size={15} /> {uploadBtnText}
             </button>
           </div>
         </div>
@@ -311,52 +435,47 @@ export const MarketplaceView: React.FC<{
 
       {user.role === 'admin' && (
         <div style={{ fontSize: 12.5, color: 'var(--ink-secondary)', padding: '0 6px', display: 'flex', alignItems: 'center', gap: 8 }}>
-          <ShieldCheck size={15} color="#82151F" />
+          <Radio size={15} color="#82151F" />
           <span>
-            <strong>管理员全局视角已开启</strong>：你可以直接看到全员上传的私有 Skill / MCP / CLI，点开预览源码或点击「启用」即可同步到你自己的电脑试用，确认安全后可一键审核通过并共享给全员。
+            <strong>实时下发与自动安装已开启</strong>：在下方点击<strong>「选择下发」</strong>（支持全员下发或指定员工下发）或编辑更新内容后，员工 Windows 客户端将在 1~2 秒内收到云端下发信号，自动拉取安装并立即可用。
           </span>
         </div>
       )}
 
-      {/* Asset Grid */}
+      {/* Asset Cards Grid */}
       {loading ? (
         <LiquidGlassSurface role="card" padding="48px">
-          <div style={{ textAlign: 'center', color: 'var(--ink-muted)' }}>正在加载云端能力市场...</div>
+          <div style={{ textAlign: 'center', color: 'var(--ink-muted)' }}>正在加载{sectionTitle}...</div>
         </LiquidGlassSurface>
-      ) : assets.length === 0 ? (
+      ) : visibleAssets.length === 0 ? (
         <LiquidGlassSurface role="card" padding="48px">
           <div style={{ textAlign: 'center', color: 'var(--ink-muted)' }}>
-            暂无匹配的能力资产，点击右上角「上传 Skill / MCP / CLI」发布第一个吧。
+            暂无匹配的{section === 'skills' ? ' Skill' : ' MCP'}，点击右上角「{uploadBtnText}」添加吧。
           </div>
         </LiquidGlassSurface>
       ) : (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(330px, 1fr))', gap: 18 }}>
-          {assets.map((asset) => {
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(340px, 1fr))', gap: 18 }}>
+          {visibleAssets.map((asset) => {
             const tm = TYPE_META[asset.type];
-            const vm = VIS_LABEL[asset.visibility];
+            const isDispatched = asset.dispatchMode !== 'none';
             return (
               <LiquidGlassSurface key={asset.id} role="card" padding="20px">
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 12, height: '100%' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 11, height: '100%' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                       <span className="hanton-badge hanton-badge--official" style={{ background: 'rgba(26,17,19,0.07)', color: '#1a1113', border: 'none' }}>
                         {tm.icon} {tm.label}
                       </span>
-                      <span className={`hanton-badge ${vm.cls}`}>{vm.text}</span>
-                      {asset.reviewStatus === 'pending' ? (
+                      {renderDispatchBadge(asset)}
+                      {asset.reviewStatus === 'pending' && (
                         <span className="hanton-badge hanton-badge--warn">
-                          <ShieldAlert size={12} /> 待管理员审核上架
+                          <ShieldAlert size={11} /> 待审核
                         </span>
-                      ) : asset.reviewStatus === 'rejected' ? (
+                      )}
+                      {asset.reviewStatus === 'rejected' && (
                         <span className="hanton-badge hanton-badge--warn" style={{ background: 'rgba(185,28,28,0.12)', color: '#991b1b' }}>
-                          <ShieldAlert size={12} /> 已驳回{asset.reviewNote ? `：${asset.reviewNote}` : ''}
+                          已驳回
                         </span>
-                      ) : asset.trustLevel === 'verified' ? (
-                        <span className="hanton-badge hanton-badge--verified">
-                          <CheckCircle2 size={12} /> 已审核
-                        </span>
-                      ) : (
-                        <span className="hanton-badge hanton-badge--private">个人未上架</span>
                       )}
                     </div>
                     <span className="hanton-code">v{asset.latestVersion}</span>
@@ -367,15 +486,12 @@ export const MarketplaceView: React.FC<{
                     <div style={{ fontSize: 12, color: 'var(--ink-muted)', marginTop: 2 }}>
                       <span className="hanton-code">{asset.slug}</span> · 作者：{asset.ownerName}
                     </div>
-                    <p style={{ margin: '8px 0 0', fontSize: 13.5, lineHeight: 1.55, color: 'var(--ink-secondary)', minHeight: 42 }}>
-                      {asset.description || '暂无描述'}
+                    <p style={{ margin: '8px 0 0', fontSize: 13.5, lineHeight: 1.55, color: 'var(--ink-secondary)', minHeight: 40 }}>
+                      {asset.description || '暂无说明'}
                     </p>
                   </div>
 
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, fontSize: 11.5, color: 'var(--ink-muted)' }}>
-                    {asset.hasScripts && (
-                      <span className="hanton-badge hanton-badge--warn">含可执行脚本/程序</span>
-                    )}
                     {asset.linkedSkillSlug && (
                       <span className="hanton-badge hanton-badge--team">
                         <Link2 size={11} /> 绑定 Skill: {asset.linkedSkillSlug}
@@ -388,27 +504,64 @@ export const MarketplaceView: React.FC<{
                     )}
                   </div>
 
-                  <div style={{ marginTop: 'auto', paddingTop: 10, borderTop: '1px solid rgba(130,21,31,0.08)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                  <div
+                    style={{
+                      marginTop: 'auto',
+                      paddingTop: 11,
+                      borderTop: '1px solid rgba(130,21,31,0.08)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 7,
+                      flexWrap: 'wrap',
+                    }}
+                  >
                     <div style={{ display: 'flex', gap: 6 }}>
-                      <button className="hanton-btn hanton-btn--glass" onClick={() => void openDetail(asset.id)}>
-                        <Eye size={14} /> 详情{user.role === 'admin' ? ' / 审核' : ''}
+                      <button className="hanton-btn hanton-btn--glass" style={{ padding: '7px 11px', fontSize: 12.5 }} onClick={() => void openDetail(asset.id, false)}>
+                        <Eye size={13} /> 详情
                       </button>
-                      {user.role !== 'admin' && asset.ownerId === user.id && asset.visibility === 'private' && asset.reviewStatus !== 'pending' && (
-                        <button className="hanton-btn hanton-btn--glass" onClick={() => void handleSubmitForReview(asset)}>
-                          申请上架审核
+                      {(user.role === 'admin' || asset.ownerId === user.id) && asset.type === 'skill' && (
+                        <button className="hanton-btn hanton-btn--glass" style={{ padding: '7px 11px', fontSize: 12.5 }} onClick={() => void openDetail(asset.id, true)}>
+                          <Edit3 size={13} /> 更新内容
                         </button>
                       )}
                     </div>
-                    <button
-                      className={`hanton-btn ${asset.subscribed ? 'hanton-btn--glass' : 'hanton-btn--primary'}`}
-                      onClick={() => void handleToggleSub(asset)}
-                    >
-                      {asset.subscribed
-                        ? '已启用（点此停用）'
-                        : asset.visibility === 'private' && asset.ownerId !== user.id
-                          ? '管理员一键试用'
-                          : '启用并自动安装'}
-                    </button>
+
+                    {user.role === 'admin' ? (
+                      <div style={{ display: 'flex', gap: 6 }}>
+                        {isDispatched && (
+                          <button
+                            className="hanton-btn hanton-btn--glass"
+                            style={{ padding: '7px 10px', fontSize: 12 }}
+                            title="立即向目标客户端推送更新信号"
+                            onClick={() => void handlePushSignal(asset)}
+                          >
+                            <Radio size={13} /> 推送更新
+                          </button>
+                        )}
+                        <button
+                          className="hanton-btn hanton-btn--primary"
+                          style={{ padding: '7px 13px', fontSize: 12.5 }}
+                          onClick={() => setDispatchTarget(asset)}
+                        >
+                          <Send size={13} /> {isDispatched ? '调整下发' : '选择下发'}
+                        </button>
+                      </div>
+                    ) : (
+                      <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                        {asset.ownerId === user.id && asset.visibility === 'private' && asset.reviewStatus !== 'pending' && (
+                          <button className="hanton-btn hanton-btn--primary" style={{ padding: '7px 12px', fontSize: 12.5 }} onClick={() => void handleSubmitForReview(asset)}>
+                            提交审核台
+                          </button>
+                        )}
+                        {(asset.dispatchMode === 'all' ||
+                          (asset.dispatchMode === 'selected' && asset.dispatchUserIds.includes(user.id))) && (
+                          <span className="hanton-badge hanton-badge--verified">
+                            <CheckCircle2 size={11} /> 客户端已自动安装
+                          </span>
+                        )}
+                      </div>
+                    )}
                   </div>
                 </div>
               </LiquidGlassSurface>
@@ -417,13 +570,22 @@ export const MarketplaceView: React.FC<{
         </div>
       )}
 
-      {/* Upload Asset Modal */}
+      {/* Dispatch Target Selection Modal */}
+      {dispatchTarget && (
+        <DispatchModal
+          asset={dispatchTarget}
+          onClose={() => setDispatchTarget(null)}
+          onConfirm={(mode, userIds) => handleDispatchConfirm(dispatchTarget, mode, userIds)}
+        />
+      )}
+
+      {/* Upload Modal */}
       {showUpload && (
         <div
           style={{
             position: 'fixed',
             inset: 0,
-            zIndex: 100,
+            zIndex: 110,
             background: 'rgba(26, 17, 19, 0.34)',
             backdropFilter: 'blur(8px)',
             display: 'flex',
@@ -435,9 +597,13 @@ export const MarketplaceView: React.FC<{
           <LiquidGlassSurface role="modal" padding="26px" style={{ width: '100%', maxWidth: 640, maxHeight: '90vh', overflowY: 'auto' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
               <div>
-                <h3 style={{ margin: 0, fontSize: 19, color: '#82151F' }}>上传能力到汉顿云端市场</h3>
+                <h3 style={{ margin: 0, fontSize: 19, color: '#82151F' }}>
+                  {section === 'skills' ? '上传 Skill 到 Skill 中心' : '上传 MCP 到 MCP 中心'}
+                </h3>
                 <div style={{ fontSize: 12.5, color: 'var(--ink-muted)', marginTop: 3 }}>
-                  上传后自动启用到你自己的电脑；管理员也可在后台看到并试用
+                  {user.role === 'admin'
+                    ? '管理员可直接选择全员下发，或先入库再按人员精准下发'
+                    : '上传后将提交至审核台，管理员审核通过后统一下发给团队'}
                 </div>
               </div>
               <button className="hanton-btn hanton-btn--glass" style={{ padding: 8 }} onClick={() => setShowUpload(false)}>
@@ -446,18 +612,20 @@ export const MarketplaceView: React.FC<{
             </div>
 
             <form onSubmit={handleUploadSubmit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8 }}>
-                {(['skill', 'mcp_remote', 'mcp_local', 'cli'] as AssetType[]).map((t) => (
-                  <button
-                    type="button"
-                    key={t}
-                    className={`hanton-btn ${upType === t ? 'hanton-btn--primary' : 'hanton-btn--glass'}`}
-                    onClick={() => setUpType(t)}
-                  >
-                    {TYPE_META[t].icon} {TYPE_META[t].label}
-                  </button>
-                ))}
-              </div>
+              {section === 'mcps' && (
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
+                  {(['mcp_remote', 'mcp_local', 'cli'] as AssetType[]).map((t) => (
+                    <button
+                      type="button"
+                      key={t}
+                      className={`hanton-btn ${upType === t ? 'hanton-btn--primary' : 'hanton-btn--glass'}`}
+                      onClick={() => setUpType(t)}
+                    >
+                      {TYPE_META[t].icon} {TYPE_META[t].label}
+                    </button>
+                  ))}
+                </div>
+              )}
 
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
                 <div>
@@ -465,14 +633,14 @@ export const MarketplaceView: React.FC<{
                   <input className="hanton-input" required placeholder="如: order-report-skill" value={upSlug} onChange={(e) => setUpSlug(e.target.value)} />
                 </div>
                 <div>
-                  <label style={{ fontSize: 12.5, fontWeight: 600 }}>展示名称*</label>
-                  <input className="hanton-input" required placeholder="如: 订单报表整理规范" value={upName} onChange={(e) => setUpName(e.target.value)} />
+                  <label style={{ fontSize: 12.5, fontWeight: 600 }}>中文展示名称*</label>
+                  <input className="hanton-input" required placeholder="如: 订单报表整理助手" value={upName} onChange={(e) => setUpName(e.target.value)} />
                 </div>
               </div>
 
               <div>
-                <label style={{ fontSize: 12.5, fontWeight: 600 }}>能力描述</label>
-                <input className="hanton-input" placeholder="说明适用场景、注意事项..." value={upDesc} onChange={(e) => setUpDesc(e.target.value)} />
+                <label style={{ fontSize: 12.5, fontWeight: 600 }}>功能与调用说明</label>
+                <input className="hanton-input" placeholder="说明适用场景、怎么调用..." value={upDesc} onChange={(e) => setUpDesc(e.target.value)} />
               </div>
 
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
@@ -482,23 +650,26 @@ export const MarketplaceView: React.FC<{
                 </div>
                 {user.role === 'admin' ? (
                   <div>
-                    <label style={{ fontSize: 12.5, fontWeight: 600 }}>上架方式（管理员直通）</label>
-                    <select className="hanton-select" value={upVis} onChange={(e) => setUpVis(e.target.value as AssetVisibility)}>
-                      <option value="official">官方必装（全员自动拉取安装）</option>
-                      <option value="team">团队市场（全员可自选一键安装）</option>
-                      <option value="private">个人私有（仅自己与管理员可见）</option>
+                    <label style={{ fontSize: 12.5, fontWeight: 600 }}>上传后下发方式</label>
+                    <select
+                      className="hanton-select"
+                      value={upDispatchMode}
+                      onChange={(e) => setUpDispatchMode(e.target.value as AssetDispatchMode)}
+                    >
+                      <option value="all">立即全员下发（客户端自动拉取安装）</option>
+                      <option value="none">仅上传入库（稍后点「选择下发」指定员工）</option>
                     </select>
                   </div>
                 ) : (
                   <div>
-                    <label style={{ fontSize: 12.5, fontWeight: 600 }}>上架审核选项</label>
+                    <label style={{ fontSize: 12.5, fontWeight: 600 }}>上架选项</label>
                     <select
                       className="hanton-select"
                       value={upSubmitReview ? 'submit' : 'private'}
                       onChange={(e) => setUpSubmitReview(e.target.value === 'submit')}
                     >
-                      <option value="submit">提交管理员审核上架云端（审核前自己先用）</option>
-                      <option value="private">仅个人私有使用（暂不提交上架）</option>
+                      <option value="submit">提交至审核台供管理员下发</option>
+                      <option value="private">仅自己使用（不提交审核）</option>
                     </select>
                   </div>
                 )}
@@ -511,7 +682,7 @@ export const MarketplaceView: React.FC<{
                     <textarea className="hanton-textarea" rows={7} style={{ fontFamily: 'monospace' }} value={upMarkdown} onChange={(e) => setUpMarkdown(e.target.value)} />
                   </div>
                   <div>
-                    <label style={{ fontSize: 12.5, fontWeight: 600 }}>可选：上传文件 (.md / .zip)</label>
+                    <label style={{ fontSize: 12.5, fontWeight: 600 }}>可选：上传 Skill 文件 (.md / .zip)</label>
                     <input type="file" accept=".md,.zip" onChange={(e) => setUpFile(e.target.files?.[0] || null)} />
                   </div>
                 </>
@@ -526,8 +697,8 @@ export const MarketplaceView: React.FC<{
                   <div>
                     <label style={{ fontSize: 12.5, fontWeight: 600 }}>凭证模式</label>
                     <select className="hanton-select" value={upMcpScope} onChange={(e) => setUpMcpScope(e.target.value as 'shared' | 'per_user')}>
-                      <option value="shared">公共共享凭证（加密存在网关，其他人免配直用）</option>
-                      <option value="per_user">个人身份模板（启用者各自填写自己的 Token）</option>
+                      <option value="shared">公共共享凭证（加密存在网关，员工免配直用）</option>
+                      <option value="per_user">个人身份模板（员工各自填写自己的 Token）</option>
                     </select>
                   </div>
                   {upMcpScope === 'shared' && (
@@ -560,7 +731,7 @@ export const MarketplaceView: React.FC<{
                       <input className="hanton-input" placeholder="如: hanton-sync" value={upCliCmd} onChange={(e) => setUpCliCmd(e.target.value)} />
                     </div>
                     <div>
-                      <label style={{ fontSize: 12.5, fontWeight: 600 }}>绑定配套 Skill（推荐）</label>
+                      <label style={{ fontSize: 12.5, fontWeight: 600 }}>绑定配套 Skill</label>
                       <select className="hanton-select" value={upLinkedSkill} onChange={(e) => setUpLinkedSkill(e.target.value)}>
                         <option value="">不绑定</option>
                         {skillOptions.map((s) => (
@@ -572,7 +743,7 @@ export const MarketplaceView: React.FC<{
                     </div>
                   </div>
                   <div>
-                    <label style={{ fontSize: 12.5, fontWeight: 600 }}>上传 Windows CLI 程序 (.exe / .cmd / .js / .zip)*</label>
+                    <label style={{ fontSize: 12.5, fontWeight: 600 }}>上传 CLI 程序 (.exe / .cmd / .js / .zip)*</label>
                     <input type="file" required onChange={(e) => setUpFile(e.target.files?.[0] || null)} />
                   </div>
                 </>
@@ -583,7 +754,7 @@ export const MarketplaceView: React.FC<{
                   取消
                 </button>
                 <button type="submit" className="hanton-btn hanton-btn--primary" disabled={submitting}>
-                  {submitting ? '上传校验中...' : '确认发布'}
+                  {submitting ? '提交中...' : '确认上传'}
                 </button>
               </div>
             </form>
@@ -591,13 +762,13 @@ export const MarketplaceView: React.FC<{
         </div>
       )}
 
-      {/* Detail & Admin Review Modal */}
+      {/* Detail & Live Update Modal */}
       {detailAssetId && detailData && (
         <div
           style={{
             position: 'fixed',
             inset: 0,
-            zIndex: 100,
+            zIndex: 110,
             background: 'rgba(26, 17, 19, 0.34)',
             backdropFilter: 'blur(8px)',
             display: 'flex',
@@ -611,8 +782,7 @@ export const MarketplaceView: React.FC<{
               <div>
                 <h3 style={{ margin: 0, fontSize: 20, color: '#82151F' }}>{detailData.asset.name}</h3>
                 <div style={{ fontSize: 12.5, color: 'var(--ink-muted)', marginTop: 4 }}>
-                  <span className="hanton-code">{detailData.asset.slug}</span> · v{detailData.asset.latestVersion} · 作者：{detailData.asset.ownerName} · SHA-256:{' '}
-                  <span className="hanton-code">{detailData.asset.latestSha256.slice(0, 14)}...</span>
+                  <span className="hanton-code">{detailData.asset.slug}</span> · v{detailData.asset.latestVersion} · 作者：{detailData.asset.ownerName}
                 </div>
               </div>
               <button className="hanton-btn hanton-btn--glass" style={{ padding: 8 }} onClick={() => setDetailAssetId(null)}>
@@ -620,88 +790,133 @@ export const MarketplaceView: React.FC<{
               </button>
             </div>
 
-            <p style={{ fontSize: 14, color: 'var(--ink-secondary)', marginTop: 14 }}>{detailData.asset.description}</p>
+            {editing ? (
+              <form onSubmit={handleSaveEdit} style={{ display: 'flex', flexDirection: 'column', gap: 12, marginTop: 14 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 140px', gap: 10 }}>
+                  <div>
+                    <label style={{ fontSize: 12, fontWeight: 600 }}>展示名称</label>
+                    <input className="hanton-input" required value={editName} onChange={(e) => setEditName(e.target.value)} />
+                  </div>
+                  <div>
+                    <label style={{ fontSize: 12, fontWeight: 600 }}>新版本号</label>
+                    <input className="hanton-input" required value={editVersion} onChange={(e) => setEditVersion(e.target.value)} />
+                  </div>
+                </div>
+                <div>
+                  <label style={{ fontSize: 12, fontWeight: 600 }}>说明</label>
+                  <input className="hanton-input" value={editDesc} onChange={(e) => setEditDesc(e.target.value)} />
+                </div>
+                {detailData.asset.type === 'skill' && (
+                  <div>
+                    <label style={{ fontSize: 12, fontWeight: 600 }}>SKILL.md 内容（保存后将立即向目标客户端推送更新信号并自动安装）</label>
+                    <textarea
+                      className="hanton-textarea"
+                      rows={12}
+                      style={{ fontFamily: 'monospace', fontSize: 12.5 }}
+                      value={editMarkdown}
+                      onChange={(e) => setEditMarkdown(e.target.value)}
+                    />
+                  </div>
+                )}
+                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+                  <button type="button" className="hanton-btn hanton-btn--glass" onClick={() => setEditing(false)}>
+                    取消编辑
+                  </button>
+                  <button type="submit" className="hanton-btn hanton-btn--primary" disabled={editSaving}>
+                    <Radio size={14} /> {editSaving ? '发布并推送中...' : '保存新版本并推送客户端更新'}
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <>
+                <p style={{ fontSize: 14, color: 'var(--ink-secondary)', marginTop: 14 }}>{detailData.asset.description}</p>
 
-            {/* Remote MCP Credential Configurator */}
-            {detailData.asset.type === 'mcp_remote' && (
-              <div style={{ marginTop: 14, padding: 14, borderRadius: 16, background: 'rgba(130,21,31,0.05)', border: '1px solid rgba(130,21,31,0.12)' }}>
-                <div style={{ fontWeight: 700, fontSize: 13.5, marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
-                  <KeyRound size={15} color="#82151F" /> 云端 MCP 网关凭证配置（加密保存，员工本机零明文）
-                </div>
-                <div style={{ fontSize: 12, color: 'var(--ink-muted)', marginBottom: 10 }}>
-                  网关接入地址：<span className="hanton-code">{window.location.origin}/mcp/{detailData.asset.slug}</span>
-                  {' · '}公共凭证：{detailData.hasSharedCredential ? '已配置' : '未配置'}
-                  {' · '}我的个人凭证：{detailData.asset.hasPersonalCredential ? '已配置' : '未配置'}
-                </div>
-                <div style={{ display: 'grid', gridTemplateColumns: '140px 140px 1fr auto', gap: 8 }}>
-                  <select className="hanton-select" value={credScopeEdit} onChange={(e) => setCredScopeEdit(e.target.value as 'per_user' | 'shared')}>
-                    <option value="per_user">我的个人凭证</option>
-                    {(user.role === 'admin' || detailData.asset.ownerId === user.id) && <option value="shared">公共共享凭证</option>}
-                  </select>
-                  <input className="hanton-input" value={credHeaderName} onChange={(e) => setCredHeaderName(e.target.value)} placeholder="Header 名称" />
-                  <input className="hanton-input" type="password" value={credTokenVal} onChange={(e) => setCredTokenVal(e.target.value)} placeholder="输入 Token / API Key" />
-                  <button className="hanton-btn hanton-btn--primary" onClick={() => void handleSaveCreds(detailData.asset.id)}>
-                    加密保存
-                  </button>
-                </div>
-              </div>
-            )}
+                {detailData.asset.type === 'mcp_remote' && (
+                  <div style={{ marginTop: 14, padding: 14, borderRadius: 16, background: 'rgba(130,21,31,0.05)', border: '1px solid rgba(130,21,31,0.12)' }}>
+                    <div style={{ fontWeight: 700, fontSize: 13.5, marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <KeyRound size={15} color="#82151F" /> 云端 MCP 网关凭证配置（加密保存，员工本机零明文）
+                    </div>
+                    <div style={{ fontSize: 12, color: 'var(--ink-muted)', marginBottom: 10 }}>
+                      网关地址：<span className="hanton-code">{window.location.origin}/mcp/{detailData.asset.slug}</span>
+                      {' · '}公共凭证：{detailData.hasSharedCredential ? '已配置' : '未配置'}
+                      {' · '}我的凭证：{detailData.asset.hasPersonalCredential ? '已配置' : '未配置'}
+                    </div>
+                    <div style={{ display: 'grid', gridTemplateColumns: '140px 140px 1fr auto', gap: 8 }}>
+                      <select className="hanton-select" value={credScopeEdit} onChange={(e) => setCredScopeEdit(e.target.value as 'per_user' | 'shared')}>
+                        <option value="per_user">我的个人凭证</option>
+                        {(user.role === 'admin' || detailData.asset.ownerId === user.id) && <option value="shared">公共共享凭证</option>}
+                      </select>
+                      <input className="hanton-input" value={credHeaderName} onChange={(e) => setCredHeaderName(e.target.value)} placeholder="Header 名称" />
+                      <input className="hanton-input" type="password" value={credTokenVal} onChange={(e) => setCredTokenVal(e.target.value)} placeholder="输入 Token / API Key" />
+                      <button className="hanton-btn hanton-btn--primary" onClick={() => void handleSaveCreds(detailData.asset.id)}>
+                        加密保存
+                      </button>
+                    </div>
+                  </div>
+                )}
 
-            {/* Preview Content / Manifest */}
-            <div style={{ marginTop: 16 }}>
-              <div style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--ink-secondary)', marginBottom: 6 }}>
-                {detailData.contentPreview ? '文件内容预览' : 'Manifest 配置预览'}
-              </div>
-              <pre
-                style={{
-                  margin: 0,
-                  padding: 14,
-                  borderRadius: 14,
-                  background: 'rgba(26, 17, 19, 0.06)',
-                  fontSize: 12.5,
-                  lineHeight: 1.55,
-                  maxHeight: 280,
-                  overflow: 'auto',
-                  whiteSpace: 'pre-wrap',
-                }}
-              >
-                {detailData.contentPreview || JSON.stringify(detailData.asset.latestManifest, null, 2)}
-              </pre>
-            </div>
-
-            {/* Admin Governance Controls */}
-            {user.role === 'admin' && (
-              <div style={{ marginTop: 18, paddingTop: 14, borderTop: '1px solid rgba(130,21,31,0.12)', display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center', justifyContent: 'space-between' }}>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                  <button
-                    className="hanton-btn hanton-btn--primary"
-                    onClick={() => void handleReview(detailData.asset.id, { trustLevel: 'verified' })}
+                <div style={{ marginTop: 16 }}>
+                  <div style={{ fontSize: 12.5, fontWeight: 700, color: 'var(--ink-secondary)', marginBottom: 6 }}>
+                    {detailData.contentPreview ? 'SKILL.md 内容预览' : 'Manifest 配置预览'}
+                  </div>
+                  <pre
+                    style={{
+                      margin: 0,
+                      padding: 14,
+                      borderRadius: 14,
+                      background: 'rgba(26, 17, 19, 0.06)',
+                      fontSize: 12.5,
+                      lineHeight: 1.55,
+                      maxHeight: 280,
+                      overflow: 'auto',
+                      whiteSpace: 'pre-wrap',
+                    }}
                   >
-                    <ShieldCheck size={14} /> 审核通过 (Verified)
-                  </button>
-                  <button
-                    className="hanton-btn hanton-btn--glass"
-                    onClick={() => void handleReview(detailData.asset.id, { visibility: 'team', trustLevel: 'verified' })}
-                  >
-                    设为团队共享
-                  </button>
-                  <button
-                    className="hanton-btn hanton-btn--glass"
-                    onClick={() => void handleReview(detailData.asset.id, { visibility: 'official', trustLevel: 'verified' })}
-                  >
-                    晋升官方必装
-                  </button>
-                  <button
-                    className="hanton-btn hanton-btn--glass"
-                    onClick={() => void handleReview(detailData.asset.id, { visibility: 'private' })}
-                  >
-                    退回私有
-                  </button>
+                    {detailData.contentPreview || JSON.stringify(detailData.asset.latestManifest, null, 2)}
+                  </pre>
                 </div>
-                <button className="hanton-btn hanton-btn--danger" onClick={() => void handleDelete(detailData.asset)}>
-                  <Trash2 size={14} /> 删除
-                </button>
-              </div>
+
+                {user.role === 'admin' && (
+                  <div
+                    style={{
+                      marginTop: 18,
+                      paddingTop: 14,
+                      borderTop: '1px solid rgba(130,21,31,0.12)',
+                      display: 'flex',
+                      flexWrap: 'wrap',
+                      gap: 8,
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                    }}
+                  >
+                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                      <button
+                        className="hanton-btn hanton-btn--primary"
+                        onClick={() => {
+                          const t = detailData.asset;
+                          setDetailAssetId(null);
+                          setDispatchTarget(t);
+                        }}
+                      >
+                        <Send size={14} /> 选择下发范围
+                      </button>
+                      {detailData.asset.type === 'skill' && (
+                        <button className="hanton-btn hanton-btn--glass" onClick={() => setEditing(true)}>
+                          <Edit3 size={14} /> 编辑内容并发布更新
+                        </button>
+                      )}
+                      {detailData.asset.dispatchMode !== 'none' && (
+                        <button className="hanton-btn hanton-btn--glass" onClick={() => void handlePushSignal(detailData.asset)}>
+                          <Radio size={14} /> 立即推送更新信号
+                        </button>
+                      )}
+                    </div>
+                    <button className="hanton-btn hanton-btn--danger" onClick={() => void handleDelete(detailData.asset)}>
+                      <Trash2 size={14} /> 删除
+                    </button>
+                  </div>
+                )}
+              </>
             )}
           </LiquidGlassSurface>
         </div>

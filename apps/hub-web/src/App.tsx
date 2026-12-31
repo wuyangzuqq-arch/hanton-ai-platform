@@ -1,16 +1,20 @@
 import React, { useEffect, useState } from 'react';
-import { KeyRound, LogOut, Shield, Store, UserCheck } from 'lucide-react';
+import { ClipboardCheck, KeyRound, LogOut, Plug, Shield, Sparkles, UserCheck } from 'lucide-react';
 import type { UserProfile } from '@hanton/shared-types';
 import { api, clearTokens, getStoredToken, saveTokens } from './api';
 import { HantonBrandLockup, LeehantonLogoMark } from './components/BrandLogo';
 import { LiquidGlassBackdrop, LiquidGlassFilterPool, LiquidGlassSurface } from './components/LiquidGlass';
 import { MarketplaceView } from './components/MarketplaceView';
+import { ReviewCenterView } from './components/ReviewCenterView';
 import { AdminConsoleView } from './components/AdminConsoleView';
+
+type TopPage = 'skills' | 'mcps' | 'review' | 'admin';
 
 export function App() {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [booting, setBooting] = useState(true);
-  const [activePage, setActivePage] = useState<'market' | 'admin'>('market');
+  const [activePage, setActivePage] = useState<TopPage>('skills');
+  const [pendingReviewCount, setPendingReviewCount] = useState(0);
   const [toast, setToast] = useState<{ msg: string; isError?: boolean } | null>(null);
 
   // Login form
@@ -25,19 +29,29 @@ export function App() {
 
   const notify = (msg: string, isError = false) => {
     setToast({ msg, isError });
-    window.setTimeout(() => setToast((cur) => (cur?.msg === msg ? null : cur)), 3800);
+    window.setTimeout(() => setToast((cur) => (cur?.msg === msg ? null : cur)), 4200);
+  };
+
+  const refreshPendingBadge = async (u: UserProfile | null) => {
+    if (!u || u.role !== 'admin') return;
+    try {
+      const ov = await api.adminOverview();
+      setPendingReviewCount(ov.assetsPendingReview || 0);
+    } catch {
+      // ignore
+    }
   };
 
   useEffect(() => {
     const boot = async () => {
       try {
-        // Support seamless SSO ticket when opened inside Hanton Desktop WebView
         const sp = new URLSearchParams(window.location.search);
         const ticket = sp.get('ticket');
         if (ticket) {
           const res = await api.exchangeTicket(ticket);
           saveTokens(res.accessToken);
           setUser(res.user);
+          void refreshPendingBadge(res.user);
           if (res.user.mustChangePassword) setShowChangePwd(true);
           window.history.replaceState({}, '', window.location.pathname);
           return;
@@ -46,6 +60,7 @@ export function App() {
         if (getStoredToken()) {
           const res = await api.me();
           setUser(res.user);
+          void refreshPendingBadge(res.user);
           if (res.user.mustChangePassword) setShowChangePwd(true);
         }
       } catch {
@@ -64,6 +79,7 @@ export function App() {
       const res = await api.login(username, password);
       saveTokens(res.accessToken, res.refreshToken);
       setUser(res.user);
+      void refreshPendingBadge(res.user);
       setPassword('');
       if (res.user.mustChangePassword) setShowChangePwd(true);
       notify(`欢迎回来，${res.user.displayName}`);
@@ -82,7 +98,8 @@ export function App() {
     }
     clearTokens();
     setUser(null);
-    setActivePage('market');
+    setPendingReviewCount(0);
+    setActivePage('skills');
   };
 
   const handleChangePwd = async (e: React.FormEvent) => {
@@ -135,7 +152,7 @@ export function App() {
                 LEEHANTON
               </div>
               <h1 style={{ margin: '6px 0 4px', fontSize: 23, fontWeight: 800, color: '#1a1113' }}>汉顿智能AI平台</h1>
-              <div style={{ fontSize: 13, color: 'var(--ink-muted)' }}>云端 Skill · MCP · CLI 能力市场与防泄露控制中心</div>
+              <div style={{ fontSize: 13, color: 'var(--ink-muted)' }}>Skill 中心 · MCP 中心 · 审核台 · 防泄露控制中心</div>
             </div>
 
             <form onSubmit={handleLogin} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -179,20 +196,49 @@ export function App() {
               <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
                 <HantonBrandLockup compact />
 
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                   <button
-                    className={`hanton-btn ${activePage === 'market' ? 'hanton-btn--primary' : 'hanton-btn--glass'}`}
-                    onClick={() => setActivePage('market')}
+                    className={`hanton-btn ${activePage === 'skills' ? 'hanton-btn--primary' : 'hanton-btn--glass'}`}
+                    onClick={() => setActivePage('skills')}
                   >
-                    <Store size={15} /> 能力市场
+                    <Sparkles size={15} /> Skill 中心
+                  </button>
+                  <button
+                    className={`hanton-btn ${activePage === 'mcps' ? 'hanton-btn--primary' : 'hanton-btn--glass'}`}
+                    onClick={() => setActivePage('mcps')}
+                  >
+                    <Plug size={15} /> MCP 中心
                   </button>
                   {user.role === 'admin' && (
-                    <button
-                      className={`hanton-btn ${activePage === 'admin' ? 'hanton-btn--primary' : 'hanton-btn--glass'}`}
-                      onClick={() => setActivePage('admin')}
-                    >
-                      <Shield size={15} /> 管理后台
-                    </button>
+                    <>
+                      <button
+                        className={`hanton-btn ${activePage === 'review' ? 'hanton-btn--primary' : 'hanton-btn--glass'}`}
+                        onClick={() => setActivePage('review')}
+                      >
+                        <ClipboardCheck size={15} /> 审核台
+                        {pendingReviewCount > 0 && (
+                          <span
+                            style={{
+                              marginLeft: 3,
+                              padding: '1px 7px',
+                              borderRadius: 999,
+                              fontSize: 11,
+                              fontWeight: 800,
+                              background: activePage === 'review' ? '#fff' : '#82151F',
+                              color: activePage === 'review' ? '#82151F' : '#fff',
+                            }}
+                          >
+                            {pendingReviewCount}
+                          </span>
+                        )}
+                      </button>
+                      <button
+                        className={`hanton-btn ${activePage === 'admin' ? 'hanton-btn--primary' : 'hanton-btn--glass'}`}
+                        onClick={() => setActivePage('admin')}
+                      >
+                        <Shield size={15} /> 管理后台
+                      </button>
+                    </>
                   )}
                 </div>
 
@@ -213,8 +259,12 @@ export function App() {
             </LiquidGlassSurface>
           </div>
 
-          {activePage === 'market' ? (
-            <MarketplaceView user={user} onNotify={notify} />
+          {activePage === 'skills' ? (
+            <MarketplaceView section="skills" user={user} onNotify={notify} onDataChanged={() => void refreshPendingBadge(user)} />
+          ) : activePage === 'mcps' ? (
+            <MarketplaceView section="mcps" user={user} onNotify={notify} onDataChanged={() => void refreshPendingBadge(user)} />
+          ) : activePage === 'review' && user.role === 'admin' ? (
+            <ReviewCenterView onNotify={notify} onPendingCountChange={setPendingReviewCount} />
           ) : (
             <AdminConsoleView onNotify={notify} />
           )}

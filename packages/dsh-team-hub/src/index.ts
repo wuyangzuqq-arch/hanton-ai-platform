@@ -5,12 +5,14 @@ import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import yaml from 'js-yaml';
 import type {
+  AllowedModelSpec,
   BootstrapAssetItem,
   CliManifest,
   ClientBootstrapResponse,
   McpLocalManifest,
   SkillManifest,
 } from '@hanton/shared-types';
+import { MEDIA_MCP_SERVER_CJS, MEDIA_STUDIO_SKILL_MD } from './media-mcp-script.js';
 
 export interface SyncOptions {
   hubUrl: string;
@@ -18,8 +20,59 @@ export interface SyncOptions {
   dshHome?: string;
   profileName?: string;
   platform?: string;
+  nodeExecutable?: string;
   /** Unverified executable assets uploaded by other users require explicit approval before local install */
   approvedUnverifiedSlugs?: string[];
+}
+
+export interface MediaSelectionState {
+  imageModel: string;
+  videoModel: string;
+  imageModels: AllowedModelSpec[];
+  videoModels: AllowedModelSpec[];
+}
+
+export function readMediaSelection(dshHome?: string): MediaSelectionState {
+  const home = resolveHantonHome(dshHome);
+  const file = path.join(home, 'media-selection.json');
+  if (fs.existsSync(file)) {
+    try {
+      const parsed = JSON.parse(fs.readFileSync(file, 'utf8')) as Partial<MediaSelectionState>;
+      return {
+        imageModel: parsed.imageModel || '',
+        videoModel: parsed.videoModel || '',
+        imageModels: Array.isArray(parsed.imageModels) ? parsed.imageModels : [],
+        videoModels: Array.isArray(parsed.videoModels) ? parsed.videoModels : [],
+      };
+    } catch {
+      // ignore corrupted file
+    }
+  }
+  return { imageModel: '', videoModel: '', imageModels: [], videoModels: [] };
+}
+
+export function writeMediaSelection(patch: Partial<MediaSelectionState>, dshHome?: string): MediaSelectionState {
+  const home = resolveHantonHome(dshHome);
+  fs.mkdirSync(home, { recursive: true });
+  const cur = readMediaSelection(home);
+  const next: MediaSelectionState = {
+    imageModel: patch.imageModel !== undefined ? patch.imageModel : cur.imageModel,
+    videoModel: patch.videoModel !== undefined ? patch.videoModel : cur.videoModel,
+    imageModels: patch.imageModels !== undefined ? patch.imageModels : cur.imageModels,
+    videoModels: patch.videoModels !== undefined ? patch.videoModels : cur.videoModels,
+  };
+  fs.writeFileSync(path.join(home, 'media-selection.json'), JSON.stringify(next, null, 2), 'utf8');
+  return next;
+}
+
+export function writeRuntimeSessionFile(hubUrl: string, accessToken: string, dshHome?: string): void {
+  const home = resolveHantonHome(dshHome);
+  fs.mkdirSync(home, { recursive: true });
+  fs.writeFileSync(
+    path.join(home, 'runtime-session.json'),
+    JSON.stringify({ hubUrl: hubUrl.replace(/\/+$/, ''), accessToken, updatedAt: new Date().toISOString() }, null, 2),
+    { encoding: 'utf8', mode: 0o600 },
+  );
 }
 
 export interface SyncReport {
@@ -28,6 +81,7 @@ export interface SyncReport {
   remoteMcpCount: number;
   localMcpCount: number;
   cliInstalledCount: number;
+  skillsChanged: boolean;
   patchChanged: boolean;
   pendingApprovalAssets: Array<{ id: string; slug: string; name: string; type: string; ownerName: string }>;
   bootstrap: ClientBootstrapResponse;
@@ -270,6 +324,37 @@ export async function syncHantonHub(opts: SyncOptions): Promise<SyncReport> {
 
   const bootstrap = (await res.json()) as ClientBootstrapResponse;
   writeZeroSecretSettingsYaml(hantonHome, bootstrap);
+  writeRuntimeSessionFile(cleanHub, opts.accessToken, hantonHome);
+
+  // Persist live media models & reconcile user's selected image/video slots
+  const liveImageModels = bootstrap.mediaProxy?.imageModels || [];
+  const liveVideoModels = bootstrap.mediaProxy?.videoModels || [];
+  const prevMedia = readMediaSelection(hantonHome);
+  const nextImageModel = liveImageModels.some((m) => m.id === prevMedia.imageModel)
+    ? prevMedia.imageModel
+    : liveImageModels[0]?.id || '';
+  const nextVideoModel = liveVideoModels.some((m) => m.id === prevMedia.videoModel)
+    ? prevMedia.videoModel
+    : liveVideoModels[0]?.id || '';
+  writeMediaSelection(
+    {
+      imageModel: nextImageModel,
+      videoModel: nextVideoModel,
+      imageModels: liveImageModels,
+      videoModels: liveVideoModels,
+    },
+    hantonHome,
+  );
+
+  // Install built-in Zero-Secret Media MCP Server + companion Skill so DSH natively generates images & videos
+  const mediaMcpDir = path.join(hantonHome, 'media-mcp');
+  const mediaMcpScriptPath = path.join(mediaMcpDir, 'server.cjs');
+  fs.mkdirSync(mediaMcpDir, { recursive: true });
+  fs.writeFileSync(mediaMcpScriptPath, MEDIA_MCP_SERVER_CJS, 'utf8');
+
+  const mediaSkillDir = path.join(hantonHome, 'skills', 'hanton-media-studio');
+  fs.mkdirSync(mediaSkillDir, { recursive: true });
+  fs.writeFileSync(path.join(mediaSkillDir, 'SKILL.md'), MEDIA_STUDIO_SKILL_MD, 'utf8');
 
   const approvedSet = loadApprovedUnverified(hantonHome, opts.approvedUnverifiedSlugs);
   const skillsRoot = path.join(hantonHome, 'skills');
@@ -287,6 +372,7 @@ export async function syncHantonHub(opts: SyncOptions): Promise<SyncReport> {
 
   let skillsCount = 0;
   let cliInstalledCount = 0;
+  let skillsChanged = false;
   const remoteMcps: BootstrapAssetItem[] = [];
   const localMcps: BootstrapAssetItem[] = [];
 
@@ -316,6 +402,7 @@ export async function syncHantonHub(opts: SyncOptions): Promise<SyncReport> {
       const manifest = item.manifest as SkillManifest;
 
       if (prevState.hashes[item.slug] !== item.sha256 || !fs.existsSync(skillFile)) {
+        skillsChanged = true;
         if (item.downloadUrl) {
           const buf = await downloadAndVerify(item.downloadUrl, opts.accessToken, item.sha256);
           if ((manifest.entryFile || '').toLowerCase().endsWith('.zip')) {
@@ -345,6 +432,7 @@ export async function syncHantonHub(opts: SyncOptions): Promise<SyncReport> {
         const filename = platSpec.filename || `${manifest.commandName || item.slug}.cmd`;
         const targetFile = path.join(teamBinDir, filename);
         if (prevState.hashes[item.slug] !== item.sha256 || !fs.existsSync(targetFile)) {
+          skillsChanged = true;
           const buf = await downloadAndVerify(item.downloadUrl, opts.accessToken, item.sha256);
           fs.writeFileSync(targetFile, buf);
           if (process.platform !== 'win32') {
@@ -362,12 +450,14 @@ export async function syncHantonHub(opts: SyncOptions): Promise<SyncReport> {
   const activeSkillSet = new Set(nextManagedSkills);
   for (const oldSlug of prevState.managedSkills) {
     if (!activeSkillSet.has(oldSlug)) {
+      skillsChanged = true;
       fs.rmSync(path.join(skillsRoot, oldSlug), { recursive: true, force: true });
     }
   }
   const activeCliSet = new Set(nextManagedCliFiles);
   for (const oldCli of prevState.managedCliFiles) {
     if (!activeCliSet.has(oldCli)) {
+      skillsChanged = true;
       fs.rmSync(path.join(teamBinDir, oldCli), { force: true });
     }
   }
@@ -417,8 +507,21 @@ export async function syncHantonHub(opts: SyncOptions): Promise<SyncReport> {
     },
   ];
 
-  const usedMcpNames = new Set<string>();
-  const mcpServers: Record<string, Record<string, unknown>> = {};
+  const usedMcpNames = new Set<string>(['hanton_media']);
+  const mcpServers: Record<string, Record<string, unknown>> = {
+    hanton_media: {
+      transport: 'stdio',
+      command: opts.nodeExecutable || 'node',
+      args: [mediaMcpScriptPath],
+      env: {
+        HANTON_HOME: hantonHome,
+        HANTON_HUB_URL: cleanHub,
+      },
+      enabled: true,
+      toolCallTimeoutMs: 300_000,
+      toolLoading: 'eager',
+    },
+  };
 
   for (const mcp of remoteMcps) {
     if (!mcp.mcpGatewayUrl) continue;
@@ -495,6 +598,7 @@ export async function syncHantonHub(opts: SyncOptions): Promise<SyncReport> {
     remoteMcpCount: remoteMcps.length,
     localMcpCount: localMcps.length,
     cliInstalledCount,
+    skillsChanged,
     patchChanged,
     pendingApprovalAssets,
     bootstrap,

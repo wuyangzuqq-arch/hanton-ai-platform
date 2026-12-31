@@ -42,9 +42,10 @@ execFileSync(npmCmd, ['install', '--omit=dev', '--no-audit', '--no-fund'], {
   shell: process.platform === 'win32',
 });
 
-// Safely prune non-runtime dev files (*.map, *.d.ts, test suites, README/CHANGELOG) to cut thousands of
-// tiny files & accelerate Windows NSIS installation by 3x-5x without touching any runtime code or SKILL.md!
+// Safely prune non-runtime dev files (*.map, *.d.ts, test suites, docs, examples, wrong-platform prebuilds,
+// and empty directories) to dramatically shrink installer size and accelerate Windows NSIS install!
 let prunedCount = 0;
+const isWinTarget = PLATFORM.startsWith('win32');
 function pruneDevBloat(dir) {
   let entries;
   try {
@@ -52,26 +53,63 @@ function pruneDevBloat(dir) {
   } catch {
     return;
   }
+  const normDir = dir.replace(/\\/g, '/').toLowerCase();
+  const inSkills = normDir.includes('/skills');
+
   for (const entry of entries) {
     const full = path.join(dir, entry.name);
+    const lower = entry.name.toLowerCase();
     if (entry.isDirectory()) {
-      const lower = entry.name.toLowerCase();
-      if (lower === '__tests__' || lower === 'tests' || (lower === 'test' && !dir.includes('skills'))) {
+      if (
+        (!inSkills &&
+          (lower === '__tests__' ||
+            lower === 'tests' ||
+            lower === 'test' ||
+            lower === 'docs' ||
+            lower === 'doc' ||
+            lower === 'example' ||
+            lower === 'examples' ||
+            lower === 'benchmark' ||
+            lower === 'benchmarks' ||
+            lower === 'coverage' ||
+            lower === '.github' ||
+            lower === '.vscode')) ||
+        (isWinTarget &&
+          (lower.includes('darwin') ||
+            lower.includes('linux-') ||
+            lower === 'win32-ia32' ||
+            lower === 'win32-arm64' ||
+            lower === 'android-arm' ||
+            lower === 'android-arm64'))
+      ) {
         fs.rmSync(full, { recursive: true, force: true });
         prunedCount++;
         continue;
       }
       pruneDevBloat(full);
+      // Remove directories left completely empty after pruning
+      try {
+        if (fs.readdirSync(full).length === 0) {
+          fs.rmdirSync(full);
+          prunedCount++;
+        }
+      } catch {}
     } else {
-      const lower = entry.name.toLowerCase();
-      const inSkills = dir.replace(/\\/g, '/').toLowerCase().includes('/skills');
       if (
         lower.endsWith('.map') ||
         lower.endsWith('.d.ts') ||
         lower.endsWith('.d.mts') ||
         lower.endsWith('.d.cts') ||
         lower.endsWith('.tsbuildinfo') ||
-        (!inSkills && /^(readme|changelog|history|contributing)(\..+)?\.md$/i.test(entry.name))
+        lower.endsWith('.flow') ||
+        lower.endsWith('.coffee') ||
+        lower === '.npmignore' ||
+        lower === '.eslintrc' ||
+        lower === '.eslintrc.json' ||
+        lower === '.prettierrc' ||
+        lower === '.editorconfig' ||
+        lower === 'tsconfig.json' ||
+        (!inSkills && /^(readme|changelog|history|contributing|authors|security)(\..+)?\.md$/i.test(entry.name))
       ) {
         fs.rmSync(full, { force: true });
         prunedCount++;
@@ -80,7 +118,7 @@ function pruneDevBloat(dir) {
   }
 }
 pruneDevBloat(path.join(stageDir, 'node_modules'));
-console.log(`[runtime-builder] Pruned ${prunedCount} non-runtime dev/map/d.ts files for fast Windows installation.`);
+console.log(`[runtime-builder] Pruned ${prunedCount} non-runtime dev/doc/map/d.ts/prebuild items for fast Windows installation.`);
 
 // Copy pre-built Hanton plugins alongside official DSH installation
 const pluginsDir = path.join(stageDir, 'hanton-plugins');

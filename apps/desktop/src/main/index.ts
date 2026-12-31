@@ -1,7 +1,14 @@
 import path from 'node:path';
 import { app, BrowserWindow, dialog, ipcMain, shell, WebContentsView } from 'electron';
 import { BRANDING_OVERLAY_CSS, BRANDING_OVERLAY_JS } from '@hanton/dsh-branding';
-import { approveUnverifiedAsset, syncHantonHub, type SyncReport } from '@hanton/dsh-team-hub';
+import {
+  approveUnverifiedAsset,
+  readMediaSelection,
+  syncHantonHub,
+  writeMediaSelection,
+  writeRuntimeSessionFile,
+  type SyncReport,
+} from '@hanton/dsh-team-hub';
 import {
   clearStoredAuth,
   getDefaultHubUrl,
@@ -12,7 +19,7 @@ import {
   requestWebTicket,
   type LiveSession,
 } from './auth';
-import { DshRuntimeManager } from './runtime-manager';
+import { DshRuntimeManager, resolveNodeExecutable } from './runtime-manager';
 import { setupShellAutoUpdater } from './updater';
 import {
   buildSkillLabelMap,
@@ -30,6 +37,11 @@ let liveSession: LiveSession | null = null;
 let lastSyncReport: SyncReport | null = null;
 let refreshTimer: NodeJS.Timeout | null = null;
 let syncTimer: NodeJS.Timeout | null = null;
+let signalAbortCtrl: AbortController | null = null;
+let signalReconnectTimer: NodeJS.Timeout | null = null;
+let signalDebounceTimer: NodeJS.Timeout | null = null;
+let syncInFlight = false;
+let pendingSignalSync: string | null = null;
 
 const runtimeManager = new DshRuntimeManager();
 let updaterCtrl: { checkNow: () => void; installNow: () => Promise<void> } | null = null;
@@ -45,6 +57,13 @@ function pushSkillLabelsToWorkspace() {
   const json = JSON.stringify(labels);
   void workspaceView.webContents
     .executeJavaScript(`window.__hantonSkillLabels = ${json}; window.__hantonApplyLabels && window.__hantonApplyLabels();`)
+    .catch(() => {});
+
+  const mediaState = readMediaSelection(getHantonHome());
+  workspaceView.webContents.send('hanton:media-state', mediaState);
+  const mJson = JSON.stringify(mediaState);
+  void workspaceView.webContents
+    .executeJavaScript(`window.__hantonMediaState = ${mJson}; window.__hantonRenderMediaSlots && window.__hantonRenderMediaSlots();`)
     .catch(() => {});
 }
 
@@ -65,7 +84,116 @@ function destroyViews() {
   }
 }
 
+function notifyWorkspaceToast(msg: string, isError = false) {
+  if (!workspaceView) return;
+  const msgJson = JSON.stringify(msg);
+  void workspaceView.webContents
+    .executeJavaScript(
+      `window.__hantonShowToast && window.__hantonShowToast(${msgJson}, ${isError ? 'true' : 'false'}); window.__hantonRefreshPluginCenter && window.__hantonRefreshPluginCenter();`,
+    )
+    .catch(() => {});
+}
+
+function stopSignalStream() {
+  if (signalDebounceTimer) {
+    clearTimeout(signalDebounceTimer);
+    signalDebounceTimer = null;
+  }
+  if (signalReconnectTimer) {
+    clearTimeout(signalReconnectTimer);
+    signalReconnectTimer = null;
+  }
+  if (signalAbortCtrl) {
+    try {
+      signalAbortCtrl.abort();
+    } catch {
+      // ignore
+    }
+    signalAbortCtrl = null;
+  }
+}
+
+function startSignalStream(session: LiveSession, backoffMs = 3000) {
+  stopSignalStream();
+  if (!liveSession || liveSession.user.id !== session.user.id) return;
+
+  const ctrl = new AbortController();
+  signalAbortCtrl = ctrl;
+  const url = `${session.hubUrl.replace(/\/+$/, '')}/api/v1/events/stream`;
+
+  void (async () => {
+    try {
+      const res = await fetch(url, {
+        headers: {
+          Authorization: `Bearer ${liveSession?.accessToken || session.accessToken}`,
+          Accept: 'text/event-stream',
+        },
+        signal: ctrl.signal,
+      });
+      if (res.status === 401) {
+        await forceLogout('账号已被停用或会话已下线');
+        return;
+      }
+      if (!res.ok || !res.body) {
+        throw new Error(`SSE HTTP ${res.status}`);
+      }
+
+      // Reset backoff once connected
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buf = '';
+
+      while (!ctrl.signal.aborted) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buf += decoder.decode(value, { stream: true });
+        let sepIdx = buf.indexOf('\n\n');
+        while (sepIdx !== -1) {
+          const rawBlock = buf.slice(0, sepIdx);
+          buf = buf.slice(sepIdx + 2);
+          sepIdx = buf.indexOf('\n\n');
+
+          let evtName = 'message';
+          let dataStr = '';
+          for (const line of rawBlock.split(/\r?\n/)) {
+            if (line.startsWith('event:')) evtName = line.slice(6).trim();
+            else if (line.startsWith('data:')) dataStr += (dataStr ? '\n' : '') + line.slice(5).trim();
+          }
+
+          if (evtName === 'sync_signal' && dataStr) {
+            let sigMsg = '收到云端下发更新信号，已自动拉取并安装完成';
+            try {
+              const parsed = JSON.parse(dataStr) as { message?: string; assetName?: string };
+              if (parsed.message) sigMsg = parsed.message;
+            } catch {
+              // ignore
+            }
+            if (signalDebounceTimer) clearTimeout(signalDebounceTimer);
+            signalDebounceTimer = setTimeout(() => {
+              signalDebounceTimer = null;
+              void runSilentAutoSync(true, sigMsg);
+            }, 350);
+          }
+        }
+      }
+    } catch {
+      // reconnect below unless aborted
+    }
+
+    if (!ctrl.signal.aborted && liveSession) {
+      const nextDelay = Math.min(20_000, Math.max(3000, backoffMs));
+      signalReconnectTimer = setTimeout(() => {
+        if (liveSession) {
+          void runSilentAutoSync(true);
+          startSignalStream(liveSession, Math.min(20_000, nextDelay * 2));
+        }
+      }, nextDelay);
+    }
+  })();
+}
+
 async function forceLogout(reason: string) {
+  stopSignalStream();
   if (refreshTimer) clearInterval(refreshTimer);
   if (syncTimer) clearInterval(syncTimer);
   refreshTimer = null;
@@ -143,13 +271,19 @@ async function startOrRestartWorkspace(session: LiveSession): Promise<string | n
   }
 }
 
-async function runSilentAutoSync(restartIfPatchChanged: boolean): Promise<SyncReport | null> {
+async function runSilentAutoSync(restartIfPatchChanged: boolean, signalNotice?: string): Promise<SyncReport | null> {
   if (!liveSession) return null;
+  if (syncInFlight) {
+    if (signalNotice) pendingSignalSync = signalNotice;
+    return null;
+  }
+  syncInFlight = true;
   try {
     const r = await syncHantonHub({
       hubUrl: liveSession.hubUrl,
       accessToken: liveSession.accessToken,
       dshHome: getHantonHome(),
+      nodeExecutable: resolveNodeExecutable(),
     });
     emitSyncSummary(r);
 
@@ -171,6 +305,9 @@ async function runSilentAutoSync(restartIfPatchChanged: boolean): Promise<SyncRe
 
     if (restartIfPatchChanged && r.patchChanged && liveSession) {
       await startOrRestartWorkspace(liveSession);
+      notifyWorkspaceToast(signalNotice ? `${signalNotice}（已安装生效）` : '云端 MCP / 模型配置已更新并生效');
+    } else if (signalNotice || r.skillsChanged) {
+      notifyWorkspaceToast(signalNotice ? `${signalNotice}（已自动安装，可直接使用）` : '云端 Skill 已自动拉取安装，可直接使用');
     }
     return r;
   } catch (err) {
@@ -178,6 +315,13 @@ async function runSilentAutoSync(restartIfPatchChanged: boolean): Promise<SyncRe
       await forceLogout('账号已被停用或会话已下线');
     }
     return null;
+  } finally {
+    syncInFlight = false;
+    if (pendingSignalSync && liveSession) {
+      const nextNotice = pendingSignalSync;
+      pendingSignalSync = null;
+      void runSilentAutoSync(true, nextNotice);
+    }
   }
 }
 
@@ -189,6 +333,7 @@ async function bootSessionWorkspace(session: LiveSession) {
     hubUrl: session.hubUrl,
     accessToken: session.accessToken,
     dshHome: getHantonHome(),
+    nodeExecutable: resolveNodeExecutable(),
   });
   emitSyncSummary(report);
 
@@ -220,16 +365,20 @@ async function bootSessionWorkspace(session: LiveSession) {
     if (!stored) return;
     try {
       liveSession = await refreshLiveSession(stored);
+      writeRuntimeSessionFile(liveSession.hubUrl, liveSession.accessToken, getHantonHome());
     } catch {
       await forceLogout('您的账号会话已失效或被管理员停用，请重新登录');
     }
   }, 12 * 60 * 1000);
 
-  // Automatic background cloud sync every 60s so admin updates & approved skills/MCPs arrive automatically
+  // Start real-time SSE signal stream so Cloud dispatch & update signals install in ~1-2 seconds!
+  startSignalStream(session);
+
+  // Safety-net periodic cloud sync every 45s in case laptop slept or network fluctuated
   if (syncTimer) clearInterval(syncTimer);
   syncTimer = setInterval(() => {
     void runSilentAutoSync(true);
-  }, 60 * 1000);
+  }, 45 * 1000);
 }
 
 function createWindow() {
@@ -306,6 +455,14 @@ app.whenReady().then(() => {
     return { ok: true };
   });
 
+  ipcMain.handle('media:get-state', () => readMediaSelection(getHantonHome()));
+
+  ipcMain.handle('media:set-selection', (_e, patch: { imageModel?: string; videoModel?: string }) => {
+    const next = writeMediaSelection(patch || {}, getHantonHome());
+    pushSkillLabelsToWorkspace();
+    return next;
+  });
+
   ipcMain.handle('shell:open-admin', async () => {
     if (!liveSession) return { ok: false };
     try {
@@ -337,18 +494,30 @@ app.whenReady().then(() => {
         ownerName: a.ownerName,
       }));
 
-    const mcps = cloudAssets
-      .filter((a) => a.type === 'mcp_remote' || a.type === 'mcp_local')
-      .map((a) => ({
-        id: a.id,
-        slug: a.slug,
-        type: a.type,
-        name: a.name,
-        description: a.description,
-        version: a.version,
-        visibility: a.visibility,
-        ownerName: a.ownerName,
-      }));
+    const mcps = [
+      {
+        id: 'builtin-hanton-media',
+        slug: 'hanton_media',
+        type: 'mcp_remote',
+        name: '汉顿原生生图与生视频引擎',
+        description: '内置防泄露生图（文生图/改图）与生视频（文生视频/图生视频）能力，自动使用你在输入框底部槽位选定的图片模型和视频模型。',
+        version: '1.0.0',
+        visibility: 'official',
+        ownerName: '汉顿平台内置',
+      },
+      ...cloudAssets
+        .filter((a) => a.type === 'mcp_remote' || a.type === 'mcp_local')
+        .map((a) => ({
+          id: a.id,
+          slug: a.slug,
+          type: a.type,
+          name: a.name,
+          description: a.description,
+          version: a.version,
+          visibility: a.visibility,
+          ownerName: a.ownerName,
+        })),
+    ];
 
     const allLocal = scanLocalInstalledSkills(getHantonHome(), cloudAssets);
     const localOnlySkills = allLocal.filter((s) => !s.isCloudManaged);
@@ -523,6 +692,7 @@ app.whenReady().then(() => {
 });
 
 app.on('before-quit', async () => {
+  stopSignalStream();
   await runtimeManager.stopAll();
 });
 
