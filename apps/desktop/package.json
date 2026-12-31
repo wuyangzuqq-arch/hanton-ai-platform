@@ -1,6 +1,7 @@
 {
   "name": "@hanton/desktop",
-  "version": "1.0.1",
+  "version": "1.0.2",
+  "author": "LEEHANTON",
   "description": "汉顿智能AI平台 Windows 桌面端（外挂装配式 Liquid Glass 薄壳）",
   "main": "./dist/main/index.js",
   "scripts": {
@@ -9,13 +10,13 @@
     "dist:win": "npm run build && electron-builder --win --x64"
   },
   "dependencies": {
-    "@hanton/dsh-branding": "*",
-    "@hanton/dsh-team-hub": "*",
-    "@hanton/shared-types": "*",
     "electron-updater": "^6.6.2"
   },
   "devDependencies": {
-    "electron": "^35.2.0",
+    "@hanton/dsh-branding": "*",
+    "@hanton/dsh-team-hub": "*",
+    "@hanton/shared-types": "*",
+    "electron": "35.2.0",
     "electron-builder": "^26.0.12",
     "esbuild": "^0.25.0"
   }
