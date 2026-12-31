@@ -1,0 +1,296 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <title>汉顿智能AI平台 · LEEHANTON</title>
+    <style>
+      :root {
+        --brand: #82151f;
+        --ink: #1a1113;
+        --muted: #6e5c60;
+      }
+      * { box-sizing: border-box; }
+      html, body {
+        margin: 0;
+        padding: 0;
+        height: 100%;
+        font-family: 'Microsoft YaHei UI', 'Segoe UI', -apple-system, BlinkMacSystemFont, sans-serif;
+        color: var(--ink);
+        overflow: hidden;
+        background:
+          radial-gradient(ellipse 68% 58% at 15% 15%, rgba(130, 21, 31, 0.24) 0%, transparent 64%),
+          radial-gradient(ellipse 56% 52% at 88% 20%, rgba(212, 146, 128, 0.28) 0%, transparent 62%),
+          radial-gradient(ellipse 56% 54% at 75% 88%, rgba(130, 21, 31, 0.16) 0%, transparent 65%),
+          linear-gradient(148deg, #faf5f4 0%, #f3e9e8 50%, #f8f2f0 100%);
+      }
+
+      /* Top Liquid Glass Navigation Bar (58px) */
+      #topbar {
+        display: none;
+        height: 58px;
+        padding: 0 18px;
+        align-items: center;
+        justify-content: space-between;
+        position: relative;
+        background: rgba(255, 255, 255, 0.62);
+        backdrop-filter: blur(22px) saturate(165%);
+        -webkit-backdrop-filter: blur(22px) saturate(165%);
+        border-bottom: 1px solid rgba(130, 21, 31, 0.14);
+        box-shadow: 0 4px 18px -8px rgba(58, 14, 20, 0.16);
+      }
+      .brand-row { display: flex; align-items: center; gap: 10px; }
+      .brand-title { font-size: 15px; font-weight: 800; color: var(--brand); letter-spacing: 0.03em; }
+      .brand-sub { font-size: 10px; font-weight: 700; letter-spacing: 0.16em; color: var(--muted); }
+      .nav-pills { display: flex; align-items: center; gap: 8px; }
+      .pill-btn {
+        border: 1px solid rgba(130, 21, 31, 0.15);
+        background: rgba(255, 255, 255, 0.68);
+        color: var(--ink);
+        padding: 7px 16px;
+        border-radius: 999px;
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.16s ease;
+      }
+      .pill-btn:hover { background: rgba(255, 255, 255, 0.94); }
+      .pill-btn.active {
+        background: linear-gradient(135deg, #981b27, #7a121c);
+        color: #fff;
+        border-color: transparent;
+        box-shadow: 0 6px 18px -6px rgba(130, 21, 31, 0.55);
+      }
+      .meta-badge {
+        font-size: 11.5px;
+        color: var(--muted);
+        background: rgba(130, 21, 31, 0.07);
+        padding: 4px 10px;
+        border-radius: 999px;
+      }
+
+      /* Liquid Glass Login Screen */
+      #login-screen {
+        height: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+      }
+      .lg-card {
+        position: relative;
+        width: 100%;
+        max-width: 430px;
+        border-radius: 26px;
+        padding: 36px 34px;
+        background: rgba(255, 255, 255, 0.66);
+        backdrop-filter: blur(26px) saturate(175%);
+        -webkit-backdrop-filter: blur(26px) saturate(175%);
+        border: 1.5px solid rgba(255, 255, 255, 0.82);
+        box-shadow:
+          0 24px 60px -18px rgba(58, 14, 20, 0.25),
+          inset 0 1px 2px rgba(255, 255, 255, 0.9);
+      }
+      .lg-card h1 { margin: 8px 0 4px; font-size: 22px; font-weight: 800; text-align: center; }
+      .lg-card .sub { font-size: 12.5px; color: var(--muted); text-align: center; margin-bottom: 22px; }
+      .field { margin-bottom: 13px; }
+      .field label { display: block; font-size: 12px; font-weight: 600; margin-bottom: 5px; color: var(--ink); }
+      .field input {
+        width: 100%;
+        padding: 11px 14px;
+        border-radius: 14px;
+        border: 1px solid rgba(130, 21, 31, 0.18);
+        background: rgba(255, 255, 255, 0.82);
+        font-size: 14px;
+        outline: none;
+      }
+      .field input:focus { border-color: var(--brand); box-shadow: 0 0 0 3px rgba(130, 21, 31, 0.12); }
+      .primary-submit {
+        width: 100%;
+        margin-top: 6px;
+        padding: 12px;
+        border: none;
+        border-radius: 999px;
+        background: linear-gradient(135deg, #981b27, #7a121c);
+        color: #fff;
+        font-size: 15px;
+        font-weight: 700;
+        cursor: pointer;
+        box-shadow: 0 10px 24px -6px rgba(130, 21, 31, 0.55);
+      }
+      .primary-submit:disabled { opacity: 0.6; cursor: not-allowed; }
+      #status-msg { margin-top: 12px; font-size: 12.5px; text-align: center; min-height: 18px; color: var(--brand); }
+      .footer-note {
+        margin-top: 18px;
+        padding-top: 12px;
+        border-top: 1px solid rgba(130, 21, 31, 0.1);
+        font-size: 11px;
+        color: var(--muted);
+        text-align: center;
+      }
+    </style>
+  </head>
+  <body>
+    <!-- Top Liquid Glass Bar shown after login -->
+    <div id="topbar">
+      <div class="brand-row">
+        <svg width="32" height="32" viewBox="0 0 100 100" fill="none">
+          <defs>
+            <mask id="bar-m">
+              <rect width="100" height="100" fill="black" />
+              <circle cx="50" cy="50" r="48" fill="white" />
+              <rect x="20.5" y="0" width="9.5" height="100" fill="black" />
+              <rect x="70" y="0" width="9.5" height="100" fill="black" />
+              <path d="M 20.5 43.5 L 79.5 43.5 L 79.5 64 C 72 55 62 51.5 50 51.5 C 38 51.5 28 55 20.5 64 Z" fill="black" />
+              <path d="M 22 2 C 44 10 61 24 75 45 L 62.5 45 C 50 28 36 16 20.5 10 Z" fill="black" />
+            </mask>
+          </defs>
+          <rect width="100" height="100" fill="#82151F" mask="url(#bar-m)" />
+        </svg>
+        <div>
+          <div class="brand-title">汉顿智能AI平台</div>
+          <div class="brand-sub">LEEHANTON AI</div>
+        </div>
+      </div>
+
+      <div class="nav-pills">
+        <button id="btn-tab-workspace" class="pill-btn active">AI 工作台</button>
+        <button id="btn-tab-market" class="pill-btn">云端能力市场</button>
+        <button id="btn-sync" class="pill-btn">同步 Skill/MCP/CLI</button>
+        <button id="btn-update" class="pill-btn" style="display:none; border-color:#82151F; color:#82151F;">重启安装更新</button>
+      </div>
+
+      <div class="nav-pills">
+        <span id="sync-summary" class="meta-badge">已就绪</span>
+        <span id="user-label" style="font-size:13px; font-weight:600;"></span>
+        <button id="btn-logout" class="pill-btn">退出</button>
+      </div>
+    </div>
+
+    <!-- Liquid Glass Login Screen -->
+    <div id="login-screen">
+      <div class="lg-card">
+        <div style="display:flex; flex-direction:column; align-items:center;">
+          <svg width="62" height="62" viewBox="0 0 100 100" fill="none">
+            <defs>
+              <mask id="login-m">
+                <rect width="100" height="100" fill="black" />
+                <circle cx="50" cy="50" r="48" fill="white" />
+                <rect x="20.5" y="0" width="9.5" height="100" fill="black" />
+                <rect x="70" y="0" width="9.5" height="100" fill="black" />
+                <path d="M 20.5 43.5 L 79.5 43.5 L 79.5 64 C 72 55 62 51.5 50 51.5 C 38 51.5 28 55 20.5 64 Z" fill="black" />
+                <path d="M 22 2 C 44 10 61 24 75 45 L 62.5 45 C 50 28 36 16 20.5 10 Z" fill="black" />
+              </mask>
+            </defs>
+            <rect width="100" height="100" fill="#82151F" mask="url(#login-m)" />
+          </svg>
+          <div style="font-size:11.5px; font-weight:800; letter-spacing:0.24em; color:#82151F; margin-top:8px;">LEEHANTON</div>
+        </div>
+        <h1>汉顿智能AI平台</h1>
+        <div class="sub">输入员工账号密码登录，自动同步团队 Skill · MCP · CLI</div>
+
+        <form id="login-form">
+          <div class="field">
+            <label>员工账号</label>
+            <input id="inp-user" required placeholder="请输入管理员发放的账号" autocomplete="username" />
+          </div>
+          <div class="field">
+            <label>登录密码</label>
+            <input id="inp-pass" type="password" required placeholder="请输入密码" autocomplete="current-password" />
+          </div>
+          <details style="margin-bottom:10px; font-size:12px; color:#6e5c60;">
+            <summary style="cursor:pointer;">云端服务地址设置</summary>
+            <div class="field" style="margin-top:8px;">
+              <input id="inp-hub" placeholder="http://89.117.19.78:18800" />
+            </div>
+          </details>
+          <button id="btn-submit" type="submit" class="primary-submit">登录并进入工作台</button>
+          <div id="status-msg"></div>
+        </form>
+
+        <div class="footer-note">全链路防泄露 · 零本地中转站密钥 · Powered by DeepSeek Harness (MIT)</div>
+      </div>
+    </div>
+
+    <script>
+      const api = window.hantonDesktop;
+      const loginScreen = document.getElementById('login-screen');
+      const topbar = document.getElementById('topbar');
+      const statusMsg = document.getElementById('status-msg');
+      const btnSubmit = document.getElementById('btn-submit');
+      const inpUser = document.getElementById('inp-user');
+      const inpPass = document.getElementById('inp-pass');
+      const inpHub = document.getElementById('inp-hub');
+      const btnWs = document.getElementById('btn-tab-workspace');
+      const btnMk = document.getElementById('btn-tab-market');
+      const btnSync = document.getElementById('btn-sync');
+      const btnUpdate = document.getElementById('btn-update');
+      const btnLogout = document.getElementById('btn-logout');
+      const syncSummary = document.getElementById('sync-summary');
+      const userLabel = document.getElementById('user-label');
+
+      function setActiveTabUI(tab) {
+        btnWs.classList.toggle('active', tab === 'workspace');
+        btnMk.classList.toggle('active', tab === 'market');
+      }
+
+      api.onStatusEvent(({ kind, payload }) => {
+        if (kind === 'status') statusMsg.textContent = payload.text || '';
+        if (kind === 'warning') syncSummary.textContent = payload.text || '';
+        if (kind === 'ready') {
+          loginScreen.style.display = 'none';
+          topbar.style.display = 'flex';
+          userLabel.textContent = payload.user.displayName;
+          setActiveTabUI(payload.activeTab);
+        }
+        if (kind === 'sync-report') {
+          syncSummary.textContent = `Skill ${payload.skillsCount} · MCP ${payload.remoteMcpCount} · CLI ${payload.cliInstalledCount}`;
+          if (payload.pendingApprovalAssets && payload.pendingApprovalAssets.length > 0) {
+            const first = payload.pendingApprovalAssets[0];
+            if (confirm(`检测到未审核的可执行资产「${first.name}」(作者: ${first.ownerName})，是否信任并安装到本机？`)) {
+              api.approveAsset(first.slug);
+            }
+          }
+        }
+        if (kind === 'shell-update' && String(payload.status || '').startsWith('ready:')) {
+          btnUpdate.style.display = 'inline-block';
+        }
+        if (kind === 'logged-out') {
+          topbar.style.display = 'none';
+          loginScreen.style.display = 'flex';
+          statusMsg.textContent = payload.reason || '';
+          btnSubmit.disabled = false;
+        }
+      });
+
+      (async () => {
+        const defaults = await api.getDefaults();
+        inpHub.value = defaults.hubUrl || 'http://89.117.19.78:18800';
+        statusMsg.textContent = '正在恢复登录态...';
+        const restored = await api.restoreSession();
+        if (!restored.ok) statusMsg.textContent = '';
+      })();
+
+      document.getElementById('login-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        btnSubmit.disabled = true;
+        statusMsg.textContent = '正在验证账号并拉取云端能力...';
+        try {
+          await api.login({ hubUrl: inpHub.value, username: inpUser.value, password: inpPass.value });
+          inpPass.value = '';
+        } catch (err) {
+          statusMsg.textContent = err.message || '登录失败';
+          btnSubmit.disabled = false;
+        }
+      });
+
+      btnWs.addEventListener('click', async () => { await api.switchTab('workspace'); setActiveTabUI('workspace'); });
+      btnMk.addEventListener('click', async () => { await api.switchTab('market'); setActiveTabUI('market'); });
+      btnSync.addEventListener('click', async () => {
+        syncSummary.textContent = '同步中...';
+        await api.syncNow();
+      });
+      btnUpdate.addEventListener('click', () => api.installShellUpdate());
+      btnLogout.addEventListener('click', () => api.logout());
+    </script>
+  </body>
+</html>

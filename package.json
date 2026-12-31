@@ -1,0 +1,29 @@
+{
+  "name": "hanton-ai-platform",
+  "version": "1.0.0",
+  "private": true,
+  "description": "汉顿智能AI平台 — 基于 DeepSeek Harness 外挂装配式 + 最高防泄露云端能力市场与桌面端",
+  "workspaces": [
+    "packages/*",
+    "services/*",
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "scripts": {
+    "build:shared": "npm run build -w @hanton/shared-types",
+    "build:plugins": "npm run build -w @hanton/dsh-branding && npm run build -w @hanton/dsh-team-hub",
+    "build:cloud": "npm run build:shared && npm run build -w @hanton/hub-api && npm run build -w @hanton/mcp-gateway && npm run build -w @hanton/hub-web",
+    "build:desktop": "npm run build:shared && npm run build:plugins && npm run build -w @hanton/desktop",
+    "build:all": "npm run build:shared && npm run build:plugins && npm run build -w @hanton/hub-api && npm run build -w @hanton/mcp-gateway && npm run build -w @hanton/hub-web && npm run build -w @hanton/desktop",
+    "dev:api": "npm run dev -w @hanton/hub-api",
+    "dev:mcp": "npm run dev -w @hanton/mcp-gateway",
+    "dev:web": "npm run dev -w @hanton/hub-web",
+    "typecheck": "npm run typecheck --workspaces --if-present"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.2",
+    "@types/node": "^22.13.10"
+  }
+}

@@ -1,0 +1,38 @@
+appId: com.leehanton.ai.platform
+productName: 汉顿智能AI平台
+copyright: Copyright © 2026 LEEHANTON. Powered by DeepSeek Harness (MIT).
+directories:
+  buildResources: build
+  output: ../../release/desktop
+files:
+  - dist/**/*
+  - renderer/**/*
+  - package.json
+extraResources:
+  - from: resources/runtime
+    to: runtime
+    filter:
+      - "**/*"
+  - from: resources/node
+    to: node
+    filter:
+      - "**/*"
+win:
+  icon: build/icon.ico
+  target:
+    - target: nsis
+      arch:
+        - x64
+nsis:
+  oneClick: false
+  perMachine: false
+  # Lock install directory to eliminate Windows split-install auto-update bugs
+  allowToChangeInstallationDirectory: false
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: 汉顿智能AI平台
+  installerIcon: build/icon.ico
+  uninstallerIcon: build/icon.ico
+publish:
+  provider: github
+  releaseType: release
