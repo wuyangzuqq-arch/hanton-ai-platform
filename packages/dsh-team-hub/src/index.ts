@@ -215,11 +215,33 @@ export async function syncHantonHub(opts: SyncOptions): Promise<SyncReport> {
     }
   }
 
-  // Write home-level $DSH_HOME/cordis.patch.yml so managed MCP servers survive --from-default-profile resets and trigger native HMR
-  const mcpPatchInserts: Array<Record<string, unknown>> = [];
+  // Write home-level $DSH_HOME/cordis.patch.yml:
+  // 1) Mount Zero-Secret Hanton Cloud LLM provider via @deepseek-ai/dsh-llm-pi-ai/provider
+  // 2) Pre-select user's first allowed cloud model on agent-default-model (no "请选择模型" prompt!)
+  // 3) Disable upstream DeepSeek official account login row
+  // 4) Mount all subscribed Remote & Local MCP servers (triggers DSH native HMR)
+  const patchInserts: Array<Record<string, unknown>> = [
+    {
+      id: 'hanton-cloud-provider',
+      name: '@deepseek-ai/dsh-llm-pi-ai/provider',
+      config: {
+        provider: bootstrap.llmProxy.providerId,
+        displayName: bootstrap.llmProxy.displayName,
+        apiKeyEnv: 'HANTON_SESSION_TOKEN',
+        api: bootstrap.llmProxy.api,
+        baseURL: bootstrap.llmProxy.baseURL,
+        compat: { thinkingFormat: 'deepseek' },
+        models: bootstrap.llmProxy.models.map((m) => ({
+          id: m.id,
+          name: m.displayName || m.id,
+        })),
+      },
+    },
+  ];
+
   for (const mcp of remoteMcps) {
     if (!mcp.mcpGatewayUrl) continue;
-    mcpPatchInserts.push({
+    patchInserts.push({
       id: `hanton-mcp-${mcp.slug}`,
       name: '@deepseek-ai/dsh-mcp-client',
       config: {
@@ -237,7 +259,7 @@ export async function syncHantonHub(opts: SyncOptions): Promise<SyncReport> {
 
   for (const lmcp of localMcps) {
     const manifest = lmcp.manifest as McpLocalManifest;
-    mcpPatchInserts.push({
+    patchInserts.push({
       id: `hanton-local-mcp-${lmcp.slug}`,
       name: '@deepseek-ai/dsh-mcp-client',
       config: {
@@ -250,7 +272,22 @@ export async function syncHantonHub(opts: SyncOptions): Promise<SyncReport> {
     });
   }
 
-  const patchDoc = mcpPatchInserts.length > 0 ? [{ insert: mcpPatchInserts }] : [];
+  const patchDoc: Array<Record<string, unknown>> = [{ insert: patchInserts }];
+  const firstModel = bootstrap.llmProxy.models[0];
+  if (firstModel) {
+    patchDoc.push({
+      id: 'agent-default-model',
+      config: {
+        provider: bootstrap.llmProxy.providerId,
+        model: firstModel.id,
+      },
+    });
+  }
+  patchDoc.push({
+    id: 'llm-deepseek-account',
+    disabled: true,
+  });
+
   fs.writeFileSync(
     path.join(hantonHome, 'cordis.patch.yml'),
     `# Auto-managed by @hanton/dsh-team-hub\n${yaml.dump(patchDoc, { lineWidth: 120 })}`,

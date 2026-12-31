@@ -51,15 +51,14 @@ jobs:
           TARGET_PLATFORM: win32-x64
         run: npm run build:runtime -w @hanton/runtime-builder
 
-      - name: Stage bundled runtime.tar.gz and portable Windows Node.js for Desktop Installer
+      - name: Stage pre-unpacked runtime and portable Windows Node.js (zero first-launch extraction!)
         if: ${{ github.event_name != 'workflow_dispatch' || inputs.build_desktop_installer == true }}
         shell: pwsh
         run: |
-          $tarball = Get-ChildItem -Path release/runtimes -File -Filter "runtime-win32-x64-*.tar.gz" | Select-Object -First 1
           $stageDir = Get-ChildItem -Path release/runtimes -Directory -Filter "stage-win32-x64-*" | Select-Object -First 1
-          New-Item -ItemType Directory -Force -Path apps/desktop/resources/runtime-bundle | Out-Null
-          Copy-Item -Force $tarball.FullName apps/desktop/resources/runtime-bundle/runtime.tar.gz
-          Copy-Item -Force "$($stageDir.FullName)/runtime-manifest.json" apps/desktop/resources/runtime-bundle/runtime-manifest.json
+          if (Test-Path apps/desktop/resources/runtime) { Remove-Item -Recurse -Force apps/desktop/resources/runtime }
+          New-Item -ItemType Directory -Force -Path apps/desktop/resources/runtime | Out-Null
+          Copy-Item -Recurse -Force "$($stageDir.FullName)/*" apps/desktop/resources/runtime/
 
           # Bundle portable node.exe so employees need ZERO Node installation on Windows
           New-Item -ItemType Directory -Force -Path apps/desktop/resources/node | Out-Null
@@ -72,6 +71,16 @@ jobs:
           HANTON_DEFAULT_HUB_URL: ${{ vars.HANTON_HUB_URL || 'http://89.117.19.78:18800' }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: npm run dist:win -w @hanton/desktop -- --publish never
+
+      - name: Verify pre-unpacked DSH runtime is bundled inside win-unpacked
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.build_desktop_installer == true }}
+        shell: pwsh
+        run: |
+          $checkBin = "release/desktop/win-unpacked/resources/runtime/node_modules/@deepseek-ai/dsh/lib/bin.js"
+          if (!(Test-Path $checkBin)) {
+            throw "FATAL: DSH runtime was stripped from win-unpacked! Missing: $checkBin"
+          }
+          Write-Host "VERIFIED: Pre-unpacked DSH runtime exists at $checkBin"
 
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
