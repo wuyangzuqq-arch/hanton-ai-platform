@@ -14,7 +14,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '../..');
 
 const DSH_UPSTREAM_VERSION = process.env.DSH_UPSTREAM_VERSION || '0.4.0-rc.2';
-const RUNTIME_VERSION = process.env.HANTON_RUNTIME_VERSION || `1.0.0-dsh.${DSH_UPSTREAM_VERSION}`;
+const RUNTIME_VERSION = (process.env.HANTON_RUNTIME_VERSION || `1.0.0-dsh.${DSH_UPSTREAM_VERSION}`).replace(/^v/i, '');
 const PLATFORM = process.env.TARGET_PLATFORM || (process.platform === 'win32' ? 'win32-x64' : `${process.platform}-${process.arch}`);
 
 const outDir = path.join(rootDir, 'release', 'runtimes');

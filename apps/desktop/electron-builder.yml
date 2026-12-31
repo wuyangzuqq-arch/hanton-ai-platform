@@ -35,4 +35,6 @@ nsis:
   uninstallerIcon: build/icon.ico
 publish:
   provider: github
+  owner: wuyangzuqq-arch
+  repo: hanton-ai-platform
   releaseType: release

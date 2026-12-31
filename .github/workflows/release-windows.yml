@@ -37,7 +37,7 @@ jobs:
           cache: 'npm'
 
       - name: Install Monorepo dependencies
-        run: npm ci || npm install
+        run: npm install --no-audit --no-fund
 
       - name: Build shared types & Hanton DSH plugins
         run: |
@@ -68,7 +68,8 @@ jobs:
         if: ${{ inputs.build_desktop_installer != false }}
         env:
           HANTON_DEFAULT_HUB_URL: ${{ vars.HANTON_HUB_URL || 'http://89.117.19.78:18800' }}
-        run: npm run dist:win -w @hanton/desktop
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: npm run dist:win -w @hanton/desktop -- --publish never
 
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
