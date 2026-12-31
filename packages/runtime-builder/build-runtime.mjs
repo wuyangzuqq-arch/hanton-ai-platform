@@ -42,10 +42,35 @@ execFileSync(npmCmd, ['install', '--omit=dev', '--no-audit', '--no-fund'], {
   shell: process.platform === 'win32',
 });
 
-// Safely prune non-runtime dev files (*.map, *.d.ts, test suites, docs, examples, wrong-platform prebuilds,
-// and empty directories) to dramatically shrink installer size and accelerate Windows NSIS install!
+// Safely prune non-runtime dev files (*.map, *.d.ts, package-root test/docs/examples, wrong-platform prebuilds,
+// and empty directories) WITHOUT EVER touching runtime code folders (dist/, lib/, src/, build/, yaml/dist/doc, etc.).
 let prunedCount = 0;
 const isWinTarget = PLATFORM.startsWith('win32');
+const PKG_ROOT_DEV_DIRS = new Set([
+  '__tests__',
+  'tests',
+  'test',
+  'docs',
+  'example',
+  'examples',
+  'benchmark',
+  'benchmarks',
+  'coverage',
+  '.github',
+  '.vscode',
+]);
+const NON_WIN_PREBUILD_DIRS = new Set([
+  'darwin-arm64',
+  'darwin-x64',
+  'linux-x64',
+  'linux-arm64',
+  'linux-arm',
+  'win32-ia32',
+  'win32-arm64',
+  'android-arm',
+  'android-arm64',
+]);
+
 function pruneDevBloat(dir) {
   let entries;
   try {
@@ -55,41 +80,25 @@ function pruneDevBloat(dir) {
   }
   const normDir = dir.replace(/\\/g, '/').toLowerCase();
   const inSkills = normDir.includes('/skills');
+  const isPkgRoot = entries.some((e) => !e.isDirectory() && e.name === 'package.json');
+  const isPrebuildParent = normDir.endsWith('/prebuilds') || normDir.endsWith('/native/bin');
 
   for (const entry of entries) {
     const full = path.join(dir, entry.name);
     const lower = entry.name.toLowerCase();
     if (entry.isDirectory()) {
       if (
-        (!inSkills &&
-          (lower === '__tests__' ||
-            lower === 'tests' ||
-            lower === 'test' ||
-            lower === 'docs' ||
-            lower === 'doc' ||
-            lower === 'example' ||
-            lower === 'examples' ||
-            lower === 'benchmark' ||
-            lower === 'benchmarks' ||
-            lower === 'coverage' ||
-            lower === '.github' ||
-            lower === '.vscode')) ||
-        (isWinTarget &&
-          (lower.includes('darwin') ||
-            lower.includes('linux-') ||
-            lower === 'win32-ia32' ||
-            lower === 'win32-arm64' ||
-            lower === 'android-arm' ||
-            lower === 'android-arm64'))
+        (!inSkills && isPkgRoot && PKG_ROOT_DEV_DIRS.has(lower)) ||
+        (isWinTarget && isPrebuildParent && NON_WIN_PREBUILD_DIRS.has(lower))
       ) {
         fs.rmSync(full, { recursive: true, force: true });
         prunedCount++;
         continue;
       }
       pruneDevBloat(full);
-      // Remove directories left completely empty after pruning
+      // Remove directories left completely empty after pruning (never remove package root or code dirs)
       try {
-        if (fs.readdirSync(full).length === 0) {
+        if (!isPkgRoot && fs.readdirSync(full).length === 0) {
           fs.rmdirSync(full);
           prunedCount++;
         }
@@ -108,8 +117,7 @@ function pruneDevBloat(dir) {
         lower === '.eslintrc.json' ||
         lower === '.prettierrc' ||
         lower === '.editorconfig' ||
-        lower === 'tsconfig.json' ||
-        (!inSkills && /^(readme|changelog|history|contributing|authors|security)(\..+)?\.md$/i.test(entry.name))
+        (!inSkills && isPkgRoot && /^(readme|changelog|history|contributing|authors|security)(\..+)?\.md$/i.test(entry.name))
       ) {
         fs.rmSync(full, { force: true });
         prunedCount++;
@@ -118,7 +126,23 @@ function pruneDevBloat(dir) {
   }
 }
 pruneDevBloat(path.join(stageDir, 'node_modules'));
-console.log(`[runtime-builder] Pruned ${prunedCount} non-runtime dev/doc/map/d.ts/prebuild items for fast Windows installation.`);
+console.log(`[runtime-builder] Safely pruned ${prunedCount} non-runtime dev/doc/map/d.ts/prebuild items.`);
+
+// Mandatory post-prune runtime boot smoke test: verify official DSH loads yaml, cordis, and full config cleanly!
+const dshEntry = path.join(stageDir, 'node_modules', '@deepseek-ai', 'dsh', 'lib', 'bin.js');
+const smokeHome = path.join(outDir, `.smoke-home-${Date.now()}`);
+fs.mkdirSync(smokeHome, { recursive: true });
+try {
+  execFileSync(process.execPath, [dshEntry, '--profile', 'web', '--dump-config'], {
+    cwd: stageDir,
+    env: { ...process.env, DSH_HOME: smokeHome },
+    stdio: 'pipe',
+    timeout: 60_000,
+  });
+  console.log('[runtime-builder] Post-prune DSH --dump-config boot verification PASSED!');
+} finally {
+  fs.rmSync(smokeHome, { recursive: true, force: true });
+}
 
 // Copy pre-built Hanton plugins alongside official DSH installation
 const pluginsDir = path.join(stageDir, 'hanton-plugins');
