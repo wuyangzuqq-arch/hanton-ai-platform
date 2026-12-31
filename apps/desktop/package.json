@@ -1,10 +1,10 @@
 {
   "name": "@hanton/desktop",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "汉顿智能AI平台 Windows 桌面端（外挂装配式 Liquid Glass 薄壳）",
   "main": "./dist/main/index.js",
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.json --noEmit && node build-bundle.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "dist:win": "npm run build && electron-builder --win --x64"
   },
@@ -16,6 +16,7 @@
   },
   "devDependencies": {
     "electron": "^35.2.0",
-    "electron-builder": "^26.0.12"
+    "electron-builder": "^26.0.12",
+    "esbuild": "^0.25.0"
   }
 }

@@ -52,7 +52,7 @@ jobs:
         run: npm run build:runtime -w @hanton/runtime-builder
 
       - name: Stage bundled runtime and portable Windows Node.js for Desktop Installer
-        if: ${{ inputs.build_desktop_installer != false }}
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.build_desktop_installer == true }}
         shell: pwsh
         run: |
           $stageDir = Get-ChildItem -Path release/runtimes -Directory -Filter "stage-win32-x64-*" | Select-Object -First 1
@@ -65,7 +65,7 @@ jobs:
           Copy-Item -Force $nodeExe apps/desktop/resources/node/node.exe
 
       - name: Build Windows NSIS installer (.exe + blockmap + latest.yml)
-        if: ${{ inputs.build_desktop_installer != false }}
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.build_desktop_installer == true }}
         env:
           HANTON_DEFAULT_HUB_URL: ${{ vars.HANTON_HUB_URL || 'http://89.117.19.78:18800' }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
