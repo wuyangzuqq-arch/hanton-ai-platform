@@ -11,8 +11,9 @@ files:
   - renderer/**/*
   - package.json
 extraResources:
-  - from: resources/runtime
-    to: runtime
+  # Single tar.gz bundle bypasses electron-builder's implicit !**/node_modules/** exclusion AND makes NSIS install 10x faster!
+  - from: resources/runtime-bundle
+    to: runtime-bundle
     filter:
       - "**/*"
   - from: resources/node

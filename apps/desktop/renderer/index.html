@@ -166,6 +166,15 @@
       </div>
     </div>
 
+    <!-- Workspace Loading / Diagnostic Panel (visible below topbar while DSH boots or on error) -->
+    <div id="workspace-overlay" style="display:none; height:calc(100% - 58px); align-items:center; justify-content:center; padding:24px;">
+      <div class="lg-card" style="max-width:480px; text-align:center;">
+        <div style="font-size:16px; font-weight:800; color:#82151F; margin-bottom:10px;" id="ws-title">正在启动 AI 对话工作台...</div>
+        <div style="font-size:13px; color:#534246; line-height:1.6; white-space:pre-wrap; word-break:break-word;" id="ws-msg">首次运行正在初始化本地引擎，请稍候...</div>
+        <button id="btn-retry-ws" class="primary-submit" style="display:none; margin-top:16px;">重新启动 AI 工作台</button>
+      </div>
+    </div>
+
     <!-- Liquid Glass Login Screen -->
     <div id="login-screen">
       <div class="lg-card">
@@ -227,6 +236,10 @@
       const btnLogout = document.getElementById('btn-logout');
       const syncSummary = document.getElementById('sync-summary');
       const userLabel = document.getElementById('user-label');
+      const wsOverlay = document.getElementById('workspace-overlay');
+      const wsTitle = document.getElementById('ws-title');
+      const wsMsg = document.getElementById('ws-msg');
+      const btnRetryWs = document.getElementById('btn-retry-ws');
 
       function setActiveTabUI(tab) {
         btnWs.classList.toggle('active', tab === 'workspace');
@@ -239,8 +252,24 @@
         if (kind === 'ready') {
           loginScreen.style.display = 'none';
           topbar.style.display = 'flex';
+          wsOverlay.style.display = 'flex';
           userLabel.textContent = payload.user.displayName;
           setActiveTabUI(payload.activeTab);
+        }
+        if (kind === 'workspace-state') {
+          if (payload.state === 'ready') {
+            wsOverlay.style.display = 'none';
+          } else if (payload.state === 'error') {
+            wsOverlay.style.display = 'flex';
+            wsTitle.textContent = 'AI 对话工作台暂未就绪';
+            wsMsg.textContent = payload.message || '未知错误';
+            btnRetryWs.style.display = 'block';
+          } else {
+            wsOverlay.style.display = 'flex';
+            wsTitle.textContent = '正在准备 AI 对话工作台...';
+            wsMsg.textContent = payload.message || '请稍候...';
+            btnRetryWs.style.display = 'none';
+          }
         }
         if (kind === 'sync-report') {
           syncSummary.textContent = `Skill ${payload.skillsCount} · MCP ${payload.remoteMcpCount} · CLI ${payload.cliInstalledCount}`;
@@ -256,10 +285,18 @@
         }
         if (kind === 'logged-out') {
           topbar.style.display = 'none';
+          wsOverlay.style.display = 'none';
           loginScreen.style.display = 'flex';
           statusMsg.textContent = payload.reason || '';
           btnSubmit.disabled = false;
         }
+      });
+
+      btnRetryWs.addEventListener('click', () => {
+        wsTitle.textContent = '正在重新启动 AI 对话工作台...';
+        wsMsg.textContent = '请稍候...';
+        btnRetryWs.style.display = 'none';
+        api.retryWorkspace();
       });
 
       (async () => {

@@ -7,6 +7,7 @@ contextBridge.exposeInMainWorld('hantonDesktop', {
     ipcRenderer.invoke('auth:login', payload),
   logout: () => ipcRenderer.invoke('auth:logout'),
   switchTab: (tab: 'workspace' | 'market') => ipcRenderer.invoke('ui:switch-tab', tab),
+  retryWorkspace: () => ipcRenderer.invoke('workspace:retry'),
   syncNow: () => ipcRenderer.invoke('hub:sync-now'),
   approveAsset: (slug: string) => ipcRenderer.invoke('hub:approve-asset', slug),
   installShellUpdate: () => ipcRenderer.invoke('updater:install'),

@@ -51,13 +51,15 @@ jobs:
           TARGET_PLATFORM: win32-x64
         run: npm run build:runtime -w @hanton/runtime-builder
 
-      - name: Stage bundled runtime and portable Windows Node.js for Desktop Installer
+      - name: Stage bundled runtime.tar.gz and portable Windows Node.js for Desktop Installer
         if: ${{ github.event_name != 'workflow_dispatch' || inputs.build_desktop_installer == true }}
         shell: pwsh
         run: |
+          $tarball = Get-ChildItem -Path release/runtimes -File -Filter "runtime-win32-x64-*.tar.gz" | Select-Object -First 1
           $stageDir = Get-ChildItem -Path release/runtimes -Directory -Filter "stage-win32-x64-*" | Select-Object -First 1
-          New-Item -ItemType Directory -Force -Path apps/desktop/resources/runtime | Out-Null
-          Copy-Item -Recurse -Force "$($stageDir.FullName)/*" apps/desktop/resources/runtime/
+          New-Item -ItemType Directory -Force -Path apps/desktop/resources/runtime-bundle | Out-Null
+          Copy-Item -Force $tarball.FullName apps/desktop/resources/runtime-bundle/runtime.tar.gz
+          Copy-Item -Force "$($stageDir.FullName)/runtime-manifest.json" apps/desktop/resources/runtime-bundle/runtime-manifest.json
 
           # Bundle portable node.exe so employees need ZERO Node installation on Windows
           New-Item -ItemType Directory -Force -Path apps/desktop/resources/node | Out-Null

@@ -65,18 +65,63 @@ export class DshRuntimeManager {
   private child: ChildProcess | null = null;
   private activeUrl: string | null = null;
   private activeVersion = 'bundled';
+  private lastError: string | null = null;
 
   getStatus() {
     return {
       running: Boolean(this.child && !this.child.killed),
       url: this.activeUrl,
       runtimeVersion: this.activeVersion,
+      lastError: this.lastError,
     };
   }
 
   /**
+   * Unpacks the single bundled runtime.tar.gz (immune to electron-builder's node_modules exclusion!)
+   * into %USERPROFILE%\.hanton-ai\runtimes\<version> on first launch.
+   */
+  ensureBundledRuntimeExtracted(onProgress?: (msg: string) => void): void {
+    const bundleDir = path.join(process.resourcesPath || '', 'runtime-bundle');
+    const tarballPath = path.join(bundleDir, 'runtime.tar.gz');
+    const manifestPath = path.join(bundleDir, 'runtime-manifest.json');
+    if (!fs.existsSync(tarballPath)) return;
+
+    let bundledVersion = 'bundled-local';
+    if (fs.existsSync(manifestPath)) {
+      try {
+        const m = JSON.parse(fs.readFileSync(manifestPath, 'utf8')) as { runtimeVersion?: string };
+        if (m.runtimeVersion) bundledVersion = m.runtimeVersion;
+      } catch {
+        // ignore
+      }
+    }
+
+    const targetDir = path.join(getRuntimesDir(), bundledVersion);
+    const entryBin = path.join(targetDir, 'node_modules', '@deepseek-ai', 'dsh', 'lib', 'bin.js');
+
+    if (!fs.existsSync(entryBin)) {
+      onProgress?.(`首次启动正在解压本地 AI 工作台内核 v${bundledVersion}（仅首次需要约 10 秒）...`);
+      fs.rmSync(targetDir, { recursive: true, force: true });
+      fs.mkdirSync(targetDir, { recursive: true });
+      execFileSync('tar', ['-xzf', tarballPath, '-C', targetDir], { stdio: 'ignore', windowsHide: true });
+    }
+
+    // Point current.json here if no valid runtime is currently active
+    const ptr = readPointer();
+    const curBin = ptr?.activeVersion
+      ? path.join(getRuntimesDir(), ptr.activeVersion, 'node_modules', '@deepseek-ai', 'dsh', 'lib', 'bin.js')
+      : '';
+    if (!curBin || !fs.existsSync(curBin)) {
+      writePointer({
+        activeVersion: bundledVersion,
+        updatedAt: new Date().toISOString(),
+      });
+    }
+  }
+
+  /**
    * Resolves DSH entry bin: prefers A/B pointer (%USERPROFILE%\.hanton-ai\current.json),
-   * falls back cleanly to Electron-bundled runtime. Zero symlinks (Windows non-admin safe).
+   * falls back cleanly to unpacked or bundled runtime. Zero symlinks (Windows non-admin safe).
    */
   resolveRuntimeBin(): { binPath: string; version: string } | null {
     const ptr = readPointer();
@@ -120,7 +165,10 @@ export class DshRuntimeManager {
     onProgress?: (msg: string) => void,
   ): Promise<boolean> {
     const ptr = readPointer();
-    if (ptr?.activeVersion === release.runtimeVersion) {
+    const existingBin = ptr?.activeVersion
+      ? path.join(getRuntimesDir(), ptr.activeVersion, 'node_modules', '@deepseek-ai', 'dsh', 'lib', 'bin.js')
+      : '';
+    if (ptr?.activeVersion === release.runtimeVersion && fs.existsSync(existingBin)) {
       return false;
     }
 
@@ -128,10 +176,13 @@ export class DshRuntimeManager {
     const tmpArchive = path.join(getHantonHome(), `tmp-runtime-${release.runtimeVersion}.tar.gz`);
     fs.mkdirSync(getRuntimesDir(), { recursive: true });
 
-    onProgress?.(`正在下载 DSH 内核增量包 v${release.runtimeVersion}...`);
-    const res = await fetch(release.tarballUrl, {
-      headers: { Authorization: `Bearer ${accessToken}` },
-    });
+    onProgress?.(`正在从云端下载 DSH 内核包 v${release.runtimeVersion}...`);
+    const headers: Record<string, string> = {};
+    // Only send Hub Authorization header to Hub origin, not external GitHub S3 redirects
+    if (!release.tarballUrl.includes('github.com') && !release.tarballUrl.includes('githubusercontent.com')) {
+      headers.Authorization = `Bearer ${accessToken}`;
+    }
+    const res = await fetch(release.tarballUrl, { headers });
     if (!res.ok) throw new Error(`下载内核包失败 (${res.status})`);
     const buf = Buffer.from(await res.arrayBuffer());
 
@@ -145,7 +196,7 @@ export class DshRuntimeManager {
     fs.mkdirSync(targetDir, { recursive: true });
 
     onProgress?.(`正在解压并校验内核 v${release.runtimeVersion}...`);
-    execFileSync('tar', ['-xzf', tmpArchive, '-C', targetDir], { stdio: 'ignore' });
+    execFileSync('tar', ['-xzf', tmpArchive, '-C', targetDir], { stdio: 'ignore', windowsHide: true });
     fs.rmSync(tmpArchive, { force: true });
 
     const entryCheck = path.join(targetDir, 'node_modules', '@deepseek-ai', 'dsh', 'lib', 'bin.js');
@@ -154,7 +205,6 @@ export class DshRuntimeManager {
       throw new Error('内核包缺少 DSH 入口文件，已保留旧版内核');
     }
 
-    // Stop current process cleanly BEFORE swapping pointer (prevents Windows Error 32 file locks)
     await this.stopAll();
     writePointer({
       activeVersion: release.runtimeVersion,
@@ -165,7 +215,6 @@ export class DshRuntimeManager {
     return true;
   }
 
-  /** Rollback to previous version if a newly switched runtime fails startup health check */
   private rollbackIfPossible(): boolean {
     const ptr = readPointer();
     if (!ptr?.previousVersion) return false;
@@ -176,12 +225,17 @@ export class DshRuntimeManager {
     return true;
   }
 
-  async start(session: LiveSession): Promise<string> {
+  async start(session: LiveSession, onProgress?: (msg: string) => void): Promise<string> {
     await this.stopAll();
+    this.lastError = null;
+
+    this.ensureBundledRuntimeExtracted(onProgress);
 
     const resolved = this.resolveRuntimeBin();
     if (!resolved) {
-      throw new Error('未找到本地 DSH 内核包，请确认已完成打包或连接云端下发内核');
+      const msg = '未找到本地 AI 工作台内核，请联系管理员在云端发布内核包或重新安装新版客户端';
+      this.lastError = msg;
+      throw new Error(msg);
     }
 
     this.activeVersion = resolved.version;
@@ -211,21 +265,22 @@ export class DshRuntimeManager {
     }
 
     try {
-      const url = await this.spawnAndWaitForUrl(nodeBin, args, env, port);
+      onProgress?.(`正在启动 AI 对话工作台内核 (v${resolved.version})...`);
+      const url = await this.spawnAndWaitForUrl(nodeBin, args, env);
       this.activeUrl = url;
       return url;
     } catch (err) {
-      // Automatic A/B rollback if new runtime failed to start
       if (this.rollbackIfPossible()) {
         const prev = this.resolveRuntimeBin();
         if (prev) {
           this.activeVersion = prev.version;
           const retryArgs = [prev.binPath, '--profile', 'hanton', '--port', String(port), '--no-open'];
-          const url = await this.spawnAndWaitForUrl(nodeBin, retryArgs, env, port);
+          const url = await this.spawnAndWaitForUrl(nodeBin, retryArgs, env);
           this.activeUrl = url;
           return url;
         }
       }
+      this.lastError = (err as Error).message;
       throw err;
     }
   }
@@ -234,7 +289,6 @@ export class DshRuntimeManager {
     nodeBin: string,
     args: string[],
     env: NodeJS.ProcessEnv,
-    port: number,
   ): Promise<string> {
     return new Promise((resolve, reject) => {
       const proc = spawn(nodeBin, args, {
@@ -248,17 +302,19 @@ export class DshRuntimeManager {
       let settled = false;
       let combinedLog = '';
 
+      // Generous 45s timeout for Windows Defender first-run scan of node.exe + DSH modules
       const timeout = setTimeout(() => {
         if (!settled) {
           settled = true;
-          resolve(`http://127.0.0.1:${port}`);
+          reject(new Error(`AI 工作台内核启动超时（45秒）：${combinedLog.slice(-300) || '无日志输出'}`));
         }
-      }, 14_000);
+      }, 45_000);
 
       const inspectOutput = (chunk: Buffer) => {
         const text = chunk.toString('utf8');
-        combinedLog = (combinedLog + text).slice(-4000);
-        const match = text.match(/https?:\/\/(?:127\.0\.0\.1|localhost):\d+[^\s"']*/i);
+        combinedLog = (combinedLog + text).slice(-6000);
+        // Match DSH printed URL including ?token=... so WebContentsView authenticates automatically
+        const match = text.match(/https?:\/\/(?:127\.0\.0\.1|localhost):\d+\/[^\s"']*/i);
         if (match && !settled) {
           settled = true;
           clearTimeout(timeout);
@@ -268,20 +324,23 @@ export class DshRuntimeManager {
 
       proc.stdout?.on('data', inspectOutput);
       proc.stderr?.on('data', inspectOutput);
+      proc.on('error', (err) => {
+        if (!settled) {
+          settled = true;
+          clearTimeout(timeout);
+          reject(new Error(`无法启动内核进程 (${nodeBin}): ${err.message}`));
+        }
+      });
       proc.on('exit', (code) => {
         if (!settled) {
           settled = true;
           clearTimeout(timeout);
-          reject(new Error(`DSH 内核启动退出 (code ${code}): ${combinedLog.slice(-300)}`));
+          reject(new Error(`AI 工作台内核异常退出 (code ${code}): ${combinedLog.slice(-400)}`));
         }
       });
     });
   }
 
-  /**
-   * Stops DSH and ALL child processes cleanly before app exit or update.
-   * On Windows, uses `taskkill /PID <pid> /T /F` fallback to guarantee zero Error 32 file locks.
-   */
   async stopAll(): Promise<void> {
     const proc = this.child;
     this.child = null;
@@ -299,7 +358,7 @@ export class DshRuntimeManager {
       const timer = setTimeout(() => {
         if (process.platform === 'win32') {
           try {
-            execFileSync('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore' });
+            execFileSync('taskkill', ['/PID', String(pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true });
           } catch {
             // process already gone
           }

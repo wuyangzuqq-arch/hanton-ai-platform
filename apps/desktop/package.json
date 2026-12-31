@@ -1,6 +1,6 @@
 {
   "name": "@hanton/desktop",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "author": "LEEHANTON",
   "description": "汉顿智能AI平台 Windows 桌面端（外挂装配式 Liquid Glass 薄壳）",
   "main": "./dist/main/index.js",

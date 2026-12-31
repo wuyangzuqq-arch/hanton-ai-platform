@@ -58,7 +58,15 @@ export const BRANDING_OVERLAY_JS = `
     }
   };
   replaceText(document.body);
-  const obs = new MutationObserver(() => replaceText(document.body));
+  let scheduled = false;
+  const obs = new MutationObserver(() => {
+    if (scheduled) return;
+    scheduled = true;
+    requestAnimationFrame(() => {
+      scheduled = false;
+      replaceText(document.body);
+    });
+  });
   obs.observe(document.body, { childList: true, subtree: true });
 })();
 `;

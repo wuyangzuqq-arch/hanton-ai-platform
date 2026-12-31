@@ -36,11 +36,17 @@ function layoutViews() {
   if (!mainWindow) return;
   const [w, h] = mainWindow.getContentSize();
   const bounds = { x: 0, y: TOP_BAR_HEIGHT, width: w, height: Math.max(0, h - TOP_BAR_HEIGHT) };
+  const hidden = { x: 0, y: 0, width: 0, height: 0 };
+
   if (workspaceView) {
-    workspaceView.setBounds(activeTab === 'workspace' && liveSession ? bounds : { x: 0, y: 0, width: 0, height: 0 });
+    const showWs = activeTab === 'workspace' && Boolean(liveSession);
+    workspaceView.setVisible(showWs);
+    workspaceView.setBounds(showWs ? bounds : hidden);
   }
   if (marketView) {
-    marketView.setBounds(activeTab === 'market' && liveSession ? bounds : { x: 0, y: 0, width: 0, height: 0 });
+    const showMk = activeTab === 'market' && Boolean(liveSession);
+    marketView.setVisible(showMk);
+    marketView.setBounds(showMk ? bounds : hidden);
   }
 }
 
@@ -67,6 +73,47 @@ async function forceLogout(reason: string) {
   emitToShell('logged-out', { reason });
 }
 
+async function startOrRestartWorkspace(session: LiveSession): Promise<string | null> {
+  try {
+    const dshUrl = await runtimeManager.start(session, (msg) => {
+      emitToShell('workspace-state', { state: 'loading', message: msg });
+    });
+
+    if (mainWindow) {
+      if (workspaceView) {
+        mainWindow.contentView.removeChildView(workspaceView);
+        workspaceView = null;
+      }
+      workspaceView = new WebContentsView();
+      mainWindow.contentView.addChildView(workspaceView);
+      workspaceView.webContents.on('did-finish-load', () => {
+        void workspaceView?.webContents.insertCSS(BRANDING_OVERLAY_CSS).catch(() => {});
+        void workspaceView?.webContents.executeJavaScript(BRANDING_OVERLAY_JS).catch(() => {});
+      });
+      workspaceView.webContents.on('did-fail-load', (_e, code, desc) => {
+        if (code === -3) return; // benign redirect abort (303 auth cookie redirect)
+        emitToShell('workspace-state', {
+          state: 'error',
+          message: `本地工作台页面加载失败 (${code}): ${desc}`,
+        });
+      });
+
+      layoutViews();
+      await workspaceView.webContents.loadURL(dshUrl);
+      layoutViews();
+      emitToShell('workspace-state', {
+        state: 'ready',
+        message: `内核 v${runtimeManager.getStatus().runtimeVersion} 运行中`,
+      });
+    }
+    return dshUrl;
+  } catch (err) {
+    const msg = (err as Error).message || 'AI 工作台启动失败';
+    emitToShell('workspace-state', { state: 'error', message: msg });
+    return null;
+  }
+}
+
 async function bootSessionWorkspace(session: LiveSession) {
   liveSession = session;
   emitToShell('status', { text: '正在同步云端能力与内核版本...' });
@@ -85,57 +132,47 @@ async function bootSessionWorkspace(session: LiveSession) {
     runtimeVersion: report.bootstrap.runtimeRelease?.runtimeVersion || runtimeManager.getStatus().runtimeVersion,
   });
 
+  // Show topbar immediately with clear loading state so user sees live progress while runtime unpacks/boots
+  activeTab = 'workspace';
+  emitToShell('ready', {
+    user: session.user,
+    activeTab: 'workspace',
+    runtime: runtimeManager.getStatus(),
+  });
+  emitToShell('workspace-state', { state: 'loading', message: '正在准备 AI 对话工作台内核...' });
+
   // Apply incremental runtime hot-update if cloud targets a newer runtimeVersion
   if (report.bootstrap.runtimeRelease) {
     try {
       await runtimeManager.applyIncrementalRuntimeUpdate(
         report.bootstrap.runtimeRelease,
         session.accessToken,
-        (msg) => emitToShell('status', { text: msg }),
+        (msg) => emitToShell('workspace-state', { state: 'loading', message: msg }),
       );
     } catch (err) {
-      emitToShell('warning', { text: `内核增量更新跳过：${(err as Error).message}` });
+      emitToShell('workspace-state', {
+        state: 'loading',
+        message: `云端增量更新跳过 (${(err as Error).message})，使用内置内核启动...`,
+      });
     }
   }
 
-  // Launch local DSH if runtime is present; otherwise default gracefully to Cloud Market tab
-  let dshUrl: string | null = null;
-  try {
-    emitToShell('status', { text: '正在启动本地 AI 工作台内核...' });
-    dshUrl = await runtimeManager.start(session);
-  } catch (err) {
-    emitToShell('warning', { text: (err as Error).message });
-  }
-
+  // Prepare Cloud Market view in parallel
   destroyViews();
   if (mainWindow) {
-    if (dshUrl) {
-      workspaceView = new WebContentsView();
-      mainWindow.contentView.addChildView(workspaceView);
-      workspaceView.webContents.on('did-finish-load', () => {
-        void workspaceView?.webContents.insertCSS(BRANDING_OVERLAY_CSS).catch(() => {});
-        void workspaceView?.webContents.executeJavaScript(BRANDING_OVERLAY_JS).catch(() => {});
-      });
-      await workspaceView.webContents.loadURL(dshUrl);
-      activeTab = 'workspace';
-    } else {
-      activeTab = 'market';
-    }
-
     marketView = new WebContentsView();
     mainWindow.contentView.addChildView(marketView);
-    const ticket = await requestWebTicket(session);
-    await marketView.webContents.loadURL(`${session.hubUrl}/?ticket=${encodeURIComponent(ticket)}`);
-    layoutViews();
+    marketView.setVisible(false);
+    try {
+      const ticket = await requestWebTicket(session);
+      void marketView.webContents.loadURL(`${session.hubUrl}/?ticket=${encodeURIComponent(ticket)}`).catch(() => {});
+    } catch {
+      void marketView.webContents.loadURL(session.hubUrl).catch(() => {});
+    }
   }
 
-  emitToShell('ready', {
-    user: session.user,
-    activeTab,
-    runtime: runtimeManager.getStatus(),
-  });
+  await startOrRestartWorkspace(session);
 
-  // Periodic token refresh (12m) & cloud hub incremental sync (5m)
   if (refreshTimer) clearInterval(refreshTimer);
   refreshTimer = setInterval(async () => {
     const stored = loadStoredAuth();
@@ -179,6 +216,7 @@ function createWindow() {
     minHeight: 680,
     title: '汉顿智能AI平台 · LEEHANTON',
     backgroundColor: '#f7f1f0',
+    autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
@@ -236,6 +274,12 @@ app.whenReady().then(() => {
     activeTab = tab;
     layoutViews();
     return { ok: true, activeTab };
+  });
+
+  ipcMain.handle('workspace:retry', async () => {
+    if (!liveSession) return { ok: false };
+    const url = await startOrRestartWorkspace(liveSession);
+    return { ok: Boolean(url) };
   });
 
   ipcMain.handle('hub:sync-now', async () => {

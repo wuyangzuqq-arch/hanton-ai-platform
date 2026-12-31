@@ -215,10 +215,7 @@ export async function syncHantonHub(opts: SyncOptions): Promise<SyncReport> {
     }
   }
 
-  // Write profile cordis.patch.yml for all managed Remote & Local MCP servers (triggers DSH native HMR)
-  const profileDir = path.join(hantonHome, 'profiles', profileName);
-  fs.mkdirSync(profileDir, { recursive: true });
-
+  // Write home-level $DSH_HOME/cordis.patch.yml so managed MCP servers survive --from-default-profile resets and trigger native HMR
   const mcpPatchInserts: Array<Record<string, unknown>> = [];
   for (const mcp of remoteMcps) {
     if (!mcp.mcpGatewayUrl) continue;
@@ -255,10 +252,12 @@ export async function syncHantonHub(opts: SyncOptions): Promise<SyncReport> {
 
   const patchDoc = mcpPatchInserts.length > 0 ? [{ insert: mcpPatchInserts }] : [];
   fs.writeFileSync(
-    path.join(profileDir, 'cordis.patch.yml'),
+    path.join(hantonHome, 'cordis.patch.yml'),
     `# Auto-managed by @hanton/dsh-team-hub\n${yaml.dump(patchDoc, { lineWidth: 120 })}`,
     'utf8',
   );
+  // Keep profile dir cleanly absent until DSH initializes it from web template
+  void profileName;
   fs.writeFileSync(cacheMetaPath, JSON.stringify(nextHashes, null, 2), 'utf8');
 
   return {
