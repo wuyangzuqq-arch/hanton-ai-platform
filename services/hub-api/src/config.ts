@@ -72,7 +72,8 @@ export function loadConfig(): HubConfig {
     internalSecret,
     defaultRelayBaseUrl: (process.env.DEFAULT_RELAY_BASE_URL || 'https://api.deepseek.com/v1').replace(/\/+$/, ''),
     defaultAdminUsername: process.env.HANTON_ADMIN_USERNAME || 'admin',
-    defaultAdminPassword: process.env.HANTON_ADMIN_PASSWORD || 'HantonAdmin2026!',
+    defaultAdminPassword:
+      process.env.HANTON_ADMIN_PASSWORD?.trim() || loadOrCreateSecretFile(path.join(dataDir, '.admin.init.pass'), 12),
     accessTokenTtlSeconds: Number(process.env.ACCESS_TOKEN_TTL_SECONDS || 1800),
     refreshTokenTtlDays: Number(process.env.REFRESH_TOKEN_TTL_DAYS || 30),
     latestShellVersion: process.env.LATEST_SHELL_VERSION || '1.0.0',
