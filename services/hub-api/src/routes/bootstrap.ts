@@ -19,6 +19,14 @@ import { decryptSecret } from '../security.js';
 import { classifyModelModality, fetchModelsFromRelay } from './admin.js';
 import { getCurrentSyncRevision } from '../signal-hub.js';
 
+const RELAY_MODELS_CACHE_TTL_MS = 3 * 60 * 1000;
+const relayModelsCache = new Map<string, { models: AllowedModelSpec[]; fetchedAt: number }>();
+
+export function invalidateRelayModelsCache(userId?: string): void {
+  if (userId) relayModelsCache.delete(userId);
+  else relayModelsCache.clear();
+}
+
 export function registerBootstrapRoutes(app: FastifyInstance, pool: DbPool, config: HubConfig): void {
   const resolvePublicUrl = (hostHeader?: string): string => {
     if (process.env.HANTON_PUBLIC_URL) return config.publicUrl;
@@ -50,15 +58,30 @@ export function registerBootstrapRoutes(app: FastifyInstance, pool: DbPool, conf
       let imageModels: AllowedModelSpec[] = binding?.allowed_image_models || [];
       let videoModels: AllowedModelSpec[] = binding?.allowed_video_models || [];
 
-      // Fetch live relay /models once whenever chat, image, or video model lists are in auto-sync mode ([])
+      // Fetch live relay /models (with 3-min cache + last-known-good fallback so transient blips never wipe models!)
       if (
         (models.length === 0 || imageModels.length === 0 || videoModels.length === 0) &&
         binding?.relay_base_url &&
         binding?.relay_key_encrypted
       ) {
-        try {
-          const decryptedKey = decryptSecret(binding.relay_key_encrypted, config.masterKey);
-          const allLive = await fetchModelsFromRelay(binding.relay_base_url, decryptedKey);
+        const cached = relayModelsCache.get(auth.user.id);
+        let allLive: AllowedModelSpec[] = [];
+        if (cached && Date.now() - cached.fetchedAt < RELAY_MODELS_CACHE_TTL_MS) {
+          allLive = cached.models;
+        } else {
+          try {
+            const decryptedKey = decryptSecret(binding.relay_key_encrypted, config.masterKey);
+            allLive = await fetchModelsFromRelay(binding.relay_base_url, decryptedKey);
+            if (allLive.length > 0) {
+              relayModelsCache.set(auth.user.id, { models: allLive, fetchedAt: Date.now() });
+            } else if (cached) {
+              allLive = cached.models;
+            }
+          } catch {
+            if (cached) allLive = cached.models;
+          }
+        }
+        if (allLive.length > 0) {
           if (models.length === 0) {
             const chatOnly = allLive.filter((m) => (m.modality || classifyModelModality(m.id)) === 'chat');
             models = chatOnly.length > 0 ? chatOnly : allLive;
@@ -69,8 +92,6 @@ export function registerBootstrapRoutes(app: FastifyInstance, pool: DbPool, conf
           if (videoModels.length === 0) {
             videoModels = allLive.filter((m) => (m.modality || classifyModelModality(m.id)) === 'video');
           }
-        } catch {
-          // keep configured subsets on upstream error
         }
       }
 

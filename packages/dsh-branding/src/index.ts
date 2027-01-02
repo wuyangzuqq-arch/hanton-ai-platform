@@ -118,7 +118,6 @@ body[data-ds-dark-theme] #hanton-lg-optical-stage {
   border-radius: 999px; filter: blur(42px); opacity: 0.62;
   background: linear-gradient(100deg, rgba(43, 124, 233, 0.42), rgba(96, 178, 255, 0.34), rgba(202, 234, 255, 0.20));
   transform: rotate(-10deg);
-  animation: hantonSilkA 24s ease-in-out infinite alternate;
 }
 
 #hanton-lg-optical-stage .hanton-ribbon-b {
@@ -126,7 +125,6 @@ body[data-ds-dark-theme] #hanton-lg-optical-stage {
   border-radius: 999px; filter: blur(42px); opacity: 0.58;
   background: linear-gradient(115deg, rgba(56, 152, 255, 0.32), rgba(122, 192, 255, 0.26), rgba(206, 236, 255, 0.28));
   transform: rotate(12deg);
-  animation: hantonSilkB 28s ease-in-out infinite alternate;
 }
 
 #hanton-lg-optical-stage .hanton-silk-grid {
@@ -228,28 +226,28 @@ body[data-ds-dark-theme] [data-hanton-lg] > .hanton-lg-warp {
   box-shadow: 0 18px 44px -16px rgba(18, 56, 114, 0.18), 0 2px 10px -2px rgba(18, 56, 114, 0.08) !important;
 }
 
-/* Hero Liquid Glass Chat Composer Capsule */
+/* Hero Liquid Glass Chat Composer Capsule (zero SVG displacement jitter during dynamic typing/streaming) */
 [data-composer-card] {
-  --hanton-lg-tint: rgba(255, 255, 255, 0.62);
-  --hanton-lg-blur: 24px;
-  --hanton-lg-filter: url(#hanton-dsh-lg-card);
+  --hanton-lg-tint: rgba(255, 255, 255, 0.68);
+  --hanton-lg-blur: 22px;
+  --hanton-lg-filter: none;
   border-radius: 26px !important;
   background: transparent !important;
-  border: 1px solid rgba(255, 255, 255, 0.52) !important;
-  box-shadow: 0 22px 54px -16px rgba(18, 56, 114, 0.22), 0 4px 14px -4px rgba(43, 124, 233, 0.10) !important;
-  transition: box-shadow 0.22s ease, transform 0.2s cubic-bezier(0.22, 1, 0.36, 1) !important;
+  border: 1px solid rgba(255, 255, 255, 0.60) !important;
+  box-shadow: 0 20px 48px -16px rgba(18, 56, 114, 0.20), 0 4px 14px -4px rgba(43, 124, 233, 0.10) !important;
+  transition: box-shadow 0.22s ease !important;
 }
 
 [data-composer-card]:focus-within {
-  box-shadow: 0 24px 60px -16px rgba(43, 124, 233, 0.28), 0 0 0 2px rgba(43, 124, 233, 0.24) !important;
+  box-shadow: 0 22px 54px -16px rgba(43, 124, 233, 0.26), 0 0 0 2px rgba(43, 124, 233, 0.24) !important;
 }
 
 [data-message-bubble] {
-  --hanton-lg-tint: rgba(255, 255, 255, 0.66);
-  --hanton-lg-blur: 18px;
-  --hanton-lg-filter: url(#hanton-dsh-lg-pill);
+  --hanton-lg-tint: rgba(255, 255, 255, 0.70);
+  --hanton-lg-blur: 16px;
+  --hanton-lg-filter: none;
   border-radius: 18px !important;
-  box-shadow: 0 10px 28px -12px rgba(18, 56, 114, 0.16) !important;
+  box-shadow: 0 10px 26px -12px rgba(18, 56, 114, 0.14) !important;
 }
 
 /* Clean Single-Layer Liquid Glass Popovers & Slash Menu */
@@ -773,24 +771,7 @@ export const BRANDING_OVERLAY_JS = `
     }
   }
 
-  // 60fps pointer tracker for dual specular bevel rims & subtle pill elasticity
-  let rafId = null;
-  if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    window.addEventListener('mousemove', function(e) {
-      if (rafId !== null) return;
-      rafId = requestAnimationFrame(function() {
-        rafId = null;
-        const w = Math.max(window.innerWidth, 1), h = Math.max(window.innerHeight, 1);
-        const ox = ((e.clientX - w / 2) / w) * 100, oy = ((e.clientY - h / 2) / h) * 100;
-        const root = document.documentElement.style;
-        root.setProperty('--lg-angle', (135 + ox * 1.05).toFixed(1) + 'deg');
-        root.setProperty('--lg-stop-a', Math.max(12, 33 + oy * 0.25).toFixed(1) + '%');
-        root.setProperty('--lg-stop-b', Math.min(88, 66 + oy * 0.35).toFixed(1) + '%');
-        root.setProperty('--lg-glow-a', (0.24 + Math.abs(ox) * 0.004).toFixed(3));
-        root.setProperty('--lg-glow-b', (0.58 + Math.abs(ox) * 0.006).toFixed(3));
-      });
-    }, { passive: true });
-  }
+  // Keep specular bevel rims rock-steady on DSH workspace (avoiding 60fps :root CSS var invalidation jitter)
 
   // Chinese IME '/' helper: when composer is empty (or right after whitespace) and user presses
   // physical Slash in Chinese IME (producing '、' or '／'), auto-convert to ASCII '/' so slash menu opens!
@@ -949,17 +930,27 @@ export const BRANDING_OVERLAY_JS = `
       const vidBtn = wrap.querySelector('[data-hanton-media-slot="video"]');
       if (imgBtn) {
         const imgName = shortModelLabel(st.imageModel, (st.imageModels && st.imageModels.length > 0) ? st.imageModels[0].id : '图片模型');
-        imgBtn.title = st.imageModel ? ('当前生图模型：' + st.imageModel + '（点击切换）') : '点击选择图片模型';
-        imgBtn.innerHTML = '<span class="hanton-media-pill__icon"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg></span>'
-          + '<span class="hanton-media-pill__label">' + escHtml(imgName) + '</span>'
-          + '<span class="hanton-media-pill__caret">▾</span>';
+        const imgTitle = st.imageModel ? ('当前生图模型：' + st.imageModel + '（点击切换）') : '点击选择图片模型';
+        const imgKey = imgName + '|' + imgTitle;
+        if (imgBtn.dataset.hantonRenderedKey !== imgKey) {
+          imgBtn.dataset.hantonRenderedKey = imgKey;
+          imgBtn.title = imgTitle;
+          imgBtn.innerHTML = '<span class="hanton-media-pill__icon"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg></span>'
+            + '<span class="hanton-media-pill__label">' + escHtml(imgName) + '</span>'
+            + '<span class="hanton-media-pill__caret">▾</span>';
+        }
       }
       if (vidBtn) {
         const vidName = shortModelLabel(st.videoModel, (st.videoModels && st.videoModels.length > 0) ? st.videoModels[0].id : '视频模型');
-        vidBtn.title = st.videoModel ? ('当前生视频模型：' + st.videoModel + '（点击切换）') : '点击选择视频模型';
-        vidBtn.innerHTML = '<span class="hanton-media-pill__icon"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2.5"/></svg></span>'
-          + '<span class="hanton-media-pill__label">' + escHtml(vidName) + '</span>'
-          + '<span class="hanton-media-pill__caret">▾</span>';
+        const vidTitle = st.videoModel ? ('当前生视频模型：' + st.videoModel + '（点击切换）') : '点击选择视频模型';
+        const vidKey = vidName + '|' + vidTitle;
+        if (vidBtn.dataset.hantonRenderedKey !== vidKey) {
+          vidBtn.dataset.hantonRenderedKey = vidKey;
+          vidBtn.title = vidTitle;
+          vidBtn.innerHTML = '<span class="hanton-media-pill__icon"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2.5"/></svg></span>'
+            + '<span class="hanton-media-pill__label">' + escHtml(vidName) + '</span>'
+            + '<span class="hanton-media-pill__caret">▾</span>';
+        }
       }
     });
   }
@@ -1510,17 +1501,49 @@ export const BRANDING_OVERLAY_JS = `
     if (pcOpen) void refreshPluginCenter();
   };
 
-  applyBrandingAndGlass();
-  let scheduled = false;
-  const obs = new MutationObserver(function() {
-    if (scheduled) return;
-    scheduled = true;
-    requestAnimationFrame(function() {
-      scheduled = false;
-      applyBrandingAndGlass();
-    });
+  let debounceTimer = null;
+  let applying = false;
+  const obsConfig = { childList: true, subtree: true };
+  const obs = new MutationObserver(function(mutations) {
+    if (applying) return;
+    // Ignore mutations originating exclusively inside our own injected elements or pure text churn
+    let relevant = false;
+    for (let i = 0; i < mutations.length; i++) {
+      const m = mutations[i];
+      if (!m.addedNodes || m.addedNodes.length === 0) continue;
+      const t = m.target;
+      if (t && t.closest && (t.closest('#hanton-plugin-center') || t.closest('#hanton-media-popover') || t.closest('#hanton-upload-backdrop') || t.closest('.hanton-media-slots') || t.closest('#hanton-pc-toast'))) {
+        continue;
+      }
+      for (let j = 0; j < m.addedNodes.length; j++) {
+        if (m.addedNodes[j].nodeType === 1) {
+          relevant = true;
+          break;
+        }
+      }
+      if (relevant) break;
+    }
+    if (!relevant) return;
+    if (debounceTimer) return;
+    debounceTimer = setTimeout(function() {
+      debounceTimer = null;
+      runSafeBranding();
+    }, 120);
   });
-  obs.observe(document.documentElement, { childList: true, subtree: true });
+
+  function runSafeBranding() {
+    if (applying) return;
+    applying = true;
+    obs.disconnect();
+    try {
+      applyBrandingAndGlass();
+    } finally {
+      applying = false;
+      if (document.documentElement) obs.observe(document.documentElement, obsConfig);
+    }
+  }
+
+  runSafeBranding();
 })();
 `;
 

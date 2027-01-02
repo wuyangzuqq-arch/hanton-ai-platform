@@ -194,6 +194,7 @@
 
       <div class="nav-pills">
         <span id="sync-summary" class="meta-badge">云端已自动同步</span>
+        <button id="btn-apply-patch" class="pill-btn" style="display:none; background:linear-gradient(135deg,#3B93F7,#1E64C8); color:#fff; border-color:transparent;">有新配置 · 点此生效</button>
         <button id="btn-admin-portal" class="pill-btn" style="display:none; border-color:rgba(43,124,233,0.3); color:#2B7CE9;">管理后台</button>
         <button id="btn-update" class="pill-btn" style="display:none; border-color:#2B7CE9; color:#2B7CE9;">重启安装更新</button>
         <span id="user-label" style="font-size:12.5px; font-weight:600; margin:0 2px;"></span>
@@ -330,6 +331,7 @@
       const inpPass = document.getElementById('inp-pass');
       const inpHub = document.getElementById('inp-hub');
       const btnAdminPortal = document.getElementById('btn-admin-portal');
+      const btnApplyPatch = document.getElementById('btn-apply-patch');
       const btnUpdate = document.getElementById('btn-update');
       const btnLogout = document.getElementById('btn-logout');
       const syncSummary = document.getElementById('sync-summary');
@@ -372,12 +374,17 @@
             }
           }
         }
+        if (kind === 'pending-reload') {
+          btnApplyPatch.style.display = payload.visible ? 'inline-block' : 'none';
+          if (payload.label) btnApplyPatch.textContent = payload.label;
+        }
         if (kind === 'shell-update' && String(payload.status || '').startsWith('ready:')) {
           btnUpdate.style.display = 'inline-block';
         }
         if (kind === 'logged-out') {
           topbar.style.display = 'none';
           wsOverlay.style.display = 'none';
+          btnApplyPatch.style.display = 'none';
           loginScreen.style.display = 'flex';
           statusMsg.textContent = payload.reason || '';
           btnSubmit.disabled = false;
@@ -413,6 +420,12 @@
       });
 
       btnAdminPortal.addEventListener('click', () => api.openAdminPortal());
+      btnApplyPatch.addEventListener('click', () => {
+        if (confirm('应用新的云端 MCP / 模型配置需要重启本地工作台（当前进行中的回复会暂停），确定现在应用吗？')) {
+          btnApplyPatch.style.display = 'none';
+          api.retryWorkspace();
+        }
+      });
       btnUpdate.addEventListener('click', () => api.installShellUpdate());
       btnLogout.addEventListener('click', () => api.logout());
     </script>

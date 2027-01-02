@@ -8,6 +8,7 @@ import { authenticateRequest, getAuth, iso, mapUserRow, requireAdmin, type DbUse
 import { decryptSecret, encryptSecret, hashPassword, maskSecretHint, randomId, sha256Hex } from '../security.js';
 import { DEFAULT_MODELS, writeAudit } from '../db.js';
 import { publishSyncSignal } from '../signal-hub.js';
+import { invalidateRelayModelsCache } from './bootstrap.js';
 
 const VIDEO_MODEL_RE =
   /(?:^|[-_/:.])(sora|veo|kling|runway|gen-?3|gen-?4|luma|pika|vidu|hailuo|seedance|cogvideo|pixverse|wan2|wanx[^/]*video|hunyuan[^/]*video|minimax[^/]*video|jimeng[^/]*video|video)/i;
@@ -403,6 +404,8 @@ export function registerAdminRoutes(app: FastifyInstance, pool: DbPool, config: 
         Number(b.monthlyQuotaUsd ?? 200),
       ],
     );
+
+    invalidateRelayModelsCache(req.params.id);
 
     publishSyncSignal({
       targetUserIds: [req.params.id],

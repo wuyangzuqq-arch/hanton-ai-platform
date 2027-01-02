@@ -51,6 +51,23 @@ export function readMediaSelection(dshHome?: string): MediaSelectionState {
   return { imageModel: '', videoModel: '', imageModels: [], videoModels: [] };
 }
 
+function writeFileIfChanged(
+  filePath: string,
+  content: string,
+  options?: { mode?: number },
+): boolean {
+  try {
+    if (fs.existsSync(filePath) && fs.readFileSync(filePath, 'utf8') === content) {
+      return false;
+    }
+  } catch {
+    // rewrite on read failure
+  }
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  fs.writeFileSync(filePath, content, options ? { encoding: 'utf8', mode: options.mode } : 'utf8');
+  return true;
+}
+
 export function writeMediaSelection(patch: Partial<MediaSelectionState>, dshHome?: string): MediaSelectionState {
   const home = resolveHantonHome(dshHome);
   fs.mkdirSync(home, { recursive: true });
@@ -61,16 +78,26 @@ export function writeMediaSelection(patch: Partial<MediaSelectionState>, dshHome
     imageModels: patch.imageModels !== undefined ? patch.imageModels : cur.imageModels,
     videoModels: patch.videoModels !== undefined ? patch.videoModels : cur.videoModels,
   };
-  fs.writeFileSync(path.join(home, 'media-selection.json'), JSON.stringify(next, null, 2), 'utf8');
+  writeFileIfChanged(path.join(home, 'media-selection.json'), JSON.stringify(next, null, 2));
   return next;
 }
 
 export function writeRuntimeSessionFile(hubUrl: string, accessToken: string, dshHome?: string): void {
   const home = resolveHantonHome(dshHome);
   fs.mkdirSync(home, { recursive: true });
+  const file = path.join(home, 'runtime-session.json');
+  const cleanHub = hubUrl.replace(/\/+$/, '');
+  try {
+    if (fs.existsSync(file)) {
+      const prev = JSON.parse(fs.readFileSync(file, 'utf8')) as { hubUrl?: string; accessToken?: string };
+      if (prev.hubUrl === cleanHub && prev.accessToken === accessToken) return;
+    }
+  } catch {
+    // rewrite
+  }
   fs.writeFileSync(
-    path.join(home, 'runtime-session.json'),
-    JSON.stringify({ hubUrl: hubUrl.replace(/\/+$/, ''), accessToken, updatedAt: new Date().toISOString() }, null, 2),
+    file,
+    JSON.stringify({ hubUrl: cleanHub, accessToken, updatedAt: new Date().toISOString() }, null, 2),
     { encoding: 'utf8', mode: 0o600 },
   );
 }
@@ -257,6 +284,8 @@ function makeMcpServerName(slug: string, used: Set<string>): string {
 export function writeZeroSecretSettingsYaml(hantonHome: string, bootstrap: ClientBootstrapResponse): void {
   fs.mkdirSync(hantonHome, { recursive: true });
   const settingsPath = path.join(hantonHome, 'settings.yaml');
+  // Preserve existing models on transient upstream empty-model hiccup
+  if (bootstrap.llmProxy.models.length === 0 && fs.existsSync(settingsPath)) return;
   const settingsDoc = {
     'llm-pi-ai': {
       providers: {
@@ -273,10 +302,9 @@ export function writeZeroSecretSettingsYaml(hantonHome: string, bootstrap: Clien
       },
     },
   };
-  fs.writeFileSync(
+  writeFileIfChanged(
     settingsPath,
     `# Managed automatically by Hanton AI Platform (Zero-Secret-On-Client)\n${yaml.dump(settingsDoc, { lineWidth: 120 })}`,
-    'utf8',
   );
 }
 
@@ -346,15 +374,13 @@ export async function syncHantonHub(opts: SyncOptions): Promise<SyncReport> {
     hantonHome,
   );
 
-  // Install built-in Zero-Secret Media MCP Server + companion Skill so DSH natively generates images & videos
+  // Install built-in Zero-Secret Media MCP Server + companion Skill (only write when content actually changes!)
   const mediaMcpDir = path.join(hantonHome, 'media-mcp');
   const mediaMcpScriptPath = path.join(mediaMcpDir, 'server.cjs');
-  fs.mkdirSync(mediaMcpDir, { recursive: true });
-  fs.writeFileSync(mediaMcpScriptPath, MEDIA_MCP_SERVER_CJS, 'utf8');
+  writeFileIfChanged(mediaMcpScriptPath, MEDIA_MCP_SERVER_CJS);
 
   const mediaSkillDir = path.join(hantonHome, 'skills', 'hanton-media-studio');
-  fs.mkdirSync(mediaSkillDir, { recursive: true });
-  fs.writeFileSync(path.join(mediaSkillDir, 'SKILL.md'), MEDIA_STUDIO_SKILL_MD, 'utf8');
+  writeFileIfChanged(path.join(mediaSkillDir, 'SKILL.md'), MEDIA_STUDIO_SKILL_MD);
 
   const approvedSet = loadApprovedUnverified(hantonHome, opts.approvedUnverifiedSlugs);
   const skillsRoot = path.join(hantonHome, 'skills');
@@ -577,12 +603,35 @@ export async function syncHantonHub(opts: SyncOptions): Promise<SyncReport> {
   });
 
   const patchPath = path.join(hantonHome, 'cordis.patch.yml');
-  const nextPatchYaml = `# Auto-managed by @hanton/dsh-team-hub\n${yaml.dump(patchDoc, { lineWidth: 120 })}`;
   const prevPatchYaml = fs.existsSync(patchPath) ? fs.readFileSync(patchPath, 'utf8') : '';
-  const patchChanged = sha256(prevPatchYaml) !== sha256(nextPatchYaml);
-  if (patchChanged) {
+  // Guard against transient empty chat-model list wiping a healthy existing cordis.patch.yml
+  if (bootstrap.llmProxy.models.length === 0 && prevPatchYaml.includes('hanton-cloud-provider')) {
+    const nextState: SyncStateDisk = {
+      hashes: nextHashes,
+      managedSkills: nextManagedSkills,
+      managedCliFiles: nextManagedCliFiles,
+    };
+    writeFileIfChanged(cacheMetaPath, JSON.stringify(nextState, null, 2));
+    return {
+      syncedAt: new Date().toISOString(),
+      skillsCount,
+      remoteMcpCount: remoteMcps.length,
+      localMcpCount: localMcps.length,
+      cliInstalledCount,
+      skillsChanged,
+      patchChanged: false,
+      pendingApprovalAssets,
+      bootstrap,
+    };
+  }
+  const nextPatchYaml = `# Auto-managed by @hanton/dsh-team-hub\n${yaml.dump(patchDoc, { lineWidth: 120 })}`;
+  // Compare structurally ignoring pure Bearer access-token rotations so token refresh never forces a workspace reload
+  const stripBearer = (s: string) => s.replace(/Authorization:\s*Bearer\s+[^\r\n]+/g, 'Authorization: Bearer <TOKEN>');
+  const structuralChanged = sha256(stripBearer(prevPatchYaml)) !== sha256(stripBearer(nextPatchYaml));
+  if (prevPatchYaml !== nextPatchYaml) {
     fs.writeFileSync(patchPath, nextPatchYaml, 'utf8');
   }
+  const patchChanged = structuralChanged;
 
   void profileName;
   const nextState: SyncStateDisk = {
@@ -590,7 +639,7 @@ export async function syncHantonHub(opts: SyncOptions): Promise<SyncReport> {
     managedSkills: nextManagedSkills,
     managedCliFiles: nextManagedCliFiles,
   };
-  fs.writeFileSync(cacheMetaPath, JSON.stringify(nextState, null, 2), 'utf8');
+  writeFileIfChanged(cacheMetaPath, JSON.stringify(nextState, null, 2));
 
   return {
     syncedAt: new Date().toISOString(),

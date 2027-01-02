@@ -42,6 +42,8 @@ let signalReconnectTimer: NodeJS.Timeout | null = null;
 let signalDebounceTimer: NodeJS.Timeout | null = null;
 let syncInFlight = false;
 let pendingSignalSync: string | null = null;
+let lastPushedLabelsJson = '';
+let lastPushedMediaJson = '';
 
 const runtimeManager = new DshRuntimeManager();
 let updaterCtrl: { checkNow: () => void; installNow: () => Promise<void> } | null = null;
@@ -50,21 +52,27 @@ function emitToShell(kind: string, payload: unknown) {
   mainWindow?.webContents.send('hanton:event', { kind, payload });
 }
 
-function pushSkillLabelsToWorkspace() {
+function pushSkillLabelsToWorkspace(force = false) {
   if (!workspaceView) return;
   const labels = buildSkillLabelMap(getHantonHome(), lastSyncReport?.bootstrap.assets || []);
-  workspaceView.webContents.send('hanton:skill-labels', labels);
   const json = JSON.stringify(labels);
-  void workspaceView.webContents
-    .executeJavaScript(`window.__hantonSkillLabels = ${json}; window.__hantonApplyLabels && window.__hantonApplyLabels();`)
-    .catch(() => {});
+  if (force || json !== lastPushedLabelsJson) {
+    lastPushedLabelsJson = json;
+    workspaceView.webContents.send('hanton:skill-labels', labels);
+    void workspaceView.webContents
+      .executeJavaScript(`window.__hantonSkillLabels = ${json}; window.__hantonApplyLabels && window.__hantonApplyLabels();`)
+      .catch(() => {});
+  }
 
   const mediaState = readMediaSelection(getHantonHome());
-  workspaceView.webContents.send('hanton:media-state', mediaState);
   const mJson = JSON.stringify(mediaState);
-  void workspaceView.webContents
-    .executeJavaScript(`window.__hantonMediaState = ${mJson}; window.__hantonRenderMediaSlots && window.__hantonRenderMediaSlots();`)
-    .catch(() => {});
+  if (force || mJson !== lastPushedMediaJson) {
+    lastPushedMediaJson = mJson;
+    workspaceView.webContents.send('hanton:media-state', mediaState);
+    void workspaceView.webContents
+      .executeJavaScript(`window.__hantonMediaState = ${mJson}; window.__hantonRenderMediaSlots && window.__hantonRenderMediaSlots();`)
+      .catch(() => {});
+  }
 }
 
 function layoutViews() {
@@ -184,7 +192,8 @@ function startSignalStream(session: LiveSession, backoffMs = 3000) {
       const nextDelay = Math.min(20_000, Math.max(3000, backoffMs));
       signalReconnectTimer = setTimeout(() => {
         if (liveSession) {
-          void runSilentAutoSync(true);
+          // Catch up silently on reconnect WITHOUT disrupting active workspace
+          void runSilentAutoSync(false);
           startSignalStream(liveSession, Math.min(20_000, nextDelay * 2));
         }
       }, nextDelay);
@@ -239,11 +248,24 @@ async function startOrRestartWorkspace(session: LiveSession): Promise<string | n
       workspaceView.setBackgroundColor('#eef6ff');
       mainWindow.contentView.addChildView(workspaceView);
 
+      lastPushedLabelsJson = '';
+      lastPushedMediaJson = '';
+      let lastInjectedNavUrl = '';
       const injectBranding = () => {
-        void workspaceView?.webContents.insertCSS(BRANDING_OVERLAY_CSS).catch(() => {});
-        void workspaceView?.webContents.executeJavaScript(BRANDING_OVERLAY_JS).catch(() => {});
-        pushSkillLabelsToWorkspace();
+        if (!workspaceView) return;
+        const curUrl = workspaceView.webContents.getURL();
+        if (curUrl && curUrl === lastInjectedNavUrl) {
+          pushSkillLabelsToWorkspace(true);
+          return;
+        }
+        lastInjectedNavUrl = curUrl;
+        void workspaceView.webContents.insertCSS(BRANDING_OVERLAY_CSS).catch(() => {});
+        void workspaceView.webContents.executeJavaScript(BRANDING_OVERLAY_JS).catch(() => {});
+        pushSkillLabelsToWorkspace(true);
       };
+      workspaceView.webContents.on('did-start-navigation', (_e, _u, _isInPlace, isMainFrame) => {
+        if (isMainFrame) lastInjectedNavUrl = '';
+      });
       workspaceView.webContents.on('dom-ready', injectBranding);
       workspaceView.webContents.on('did-finish-load', injectBranding);
       workspaceView.webContents.on('did-fail-load', (_e, code, desc) => {
@@ -257,7 +279,7 @@ async function startOrRestartWorkspace(session: LiveSession): Promise<string | n
       layoutViews();
       await workspaceView.webContents.loadURL(dshUrl);
       layoutViews();
-      pushSkillLabelsToWorkspace();
+      pushSkillLabelsToWorkspace(true);
       emitToShell('workspace-state', {
         state: 'ready',
         message: `内核 v${runtimeManager.getStatus().runtimeVersion} 运行中`,
@@ -287,28 +309,36 @@ async function runSilentAutoSync(restartIfPatchChanged: boolean, signalNotice?: 
     });
     emitSyncSummary(r);
 
-    // Also silently apply incremental runtime update if admin activated a newer DSH runtime version
+    // Stage incremental runtime update in background WITHOUT interrupting active tasks
+    let needsUserReload = false;
     if (r.bootstrap.runtimeRelease) {
       try {
         const updated = await runtimeManager.applyIncrementalRuntimeUpdate(
           r.bootstrap.runtimeRelease,
           liveSession.accessToken,
         );
-        if (updated && liveSession) {
-          await startOrRestartWorkspace(liveSession);
-          return r;
-        }
+        if (updated) needsUserReload = true;
       } catch {
         // non-fatal; keep running current runtime
       }
     }
 
-    if (restartIfPatchChanged && r.patchChanged && liveSession) {
-      await startOrRestartWorkspace(liveSession);
-      notifyWorkspaceToast(signalNotice ? `${signalNotice}（已安装生效）` : '云端 MCP / 模型配置已更新并生效');
+    if (r.patchChanged) needsUserReload = true;
+
+    // NEVER abruptly kill DSH or reload WebContentsView behind the user's back (which aborts active tasks & jumps to New Chat)!
+    // Skills & Image/Video models take effect immediately without restart; MCP/Chat-model changes surface a clean topbar button.
+    if (needsUserReload) {
+      emitToShell('pending-reload', {
+        visible: true,
+        label: '有新配置 · 点此生效',
+      });
+      if (signalNotice) {
+        notifyWorkspaceToast(`${signalNotice}（当前对话不受影响，空闲时点顶部「点此生效」即可）`);
+      }
     } else if (signalNotice || r.skillsChanged) {
       notifyWorkspaceToast(signalNotice ? `${signalNotice}（已自动安装，可直接使用）` : '云端 Skill 已自动拉取安装，可直接使用');
     }
+    void restartIfPatchChanged;
     return r;
   } catch (err) {
     if ((err as Error).name === 'SessionRevokedError') {
@@ -360,6 +390,7 @@ async function bootSessionWorkspace(session: LiveSession) {
   await startOrRestartWorkspace(session);
 
   if (refreshTimer) clearInterval(refreshTimer);
+  // Access token lasts 7 days (live DB revocation checked on every call), so refresh calmly every 6 hours
   refreshTimer = setInterval(async () => {
     const stored = loadStoredAuth();
     if (!stored) return;
@@ -369,16 +400,16 @@ async function bootSessionWorkspace(session: LiveSession) {
     } catch {
       await forceLogout('您的账号会话已失效或被管理员停用，请重新登录');
     }
-  }, 12 * 60 * 1000);
+  }, 6 * 60 * 60 * 1000);
 
   // Start real-time SSE signal stream so Cloud dispatch & update signals install in ~1-2 seconds!
   startSignalStream(session);
 
-  // Safety-net periodic cloud sync every 45s in case laptop slept or network fluctuated
+  // Gentle 5-minute safety-net sync that NEVER interrupts or reloads an active workspace
   if (syncTimer) clearInterval(syncTimer);
   syncTimer = setInterval(() => {
-    void runSilentAutoSync(true);
-  }, 45 * 1000);
+    void runSilentAutoSync(false);
+  }, 5 * 60 * 1000);
 }
 
 function createWindow() {
@@ -445,6 +476,7 @@ app.whenReady().then(() => {
 
   ipcMain.handle('workspace:retry', async () => {
     if (!liveSession) return { ok: false };
+    emitToShell('pending-reload', { visible: false });
     const url = await startOrRestartWorkspace(liveSession);
     return { ok: Boolean(url) };
   });
